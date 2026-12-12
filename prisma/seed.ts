@@ -13,7 +13,7 @@ const { FIXTURES, createFixture, seedNationalCalendar } = await import("./fixtur
 console.log(`calendar: ${await seedNationalCalendar()} entries for 2026-2028`);
 for (const spec of FIXTURES) {
   const { created } = await createFixture(spec);
-  console.log(`${spec.slug}: ${created ? `created (${spec.menu.length} menu items)` : "exists, left as is"}`);
+  console.log(`${spec.slug}: ${created ? `created (${spec.menu.length} menu items)` : "already there, brought up to date"}`);
 }
 await db.$disconnect();
 console.log("seed done");
