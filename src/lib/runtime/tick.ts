@@ -46,6 +46,7 @@ export async function runTick(opts: { maxMs?: number; workerId?: string } = {}):
   }
 
   const jobs = await drain({ maxMs: Math.max(5_000, maxMs - (Date.now() - started)), workerId });
+  await import("@/lib/rate-limit").then((m) => m.pruneRateLimits()).catch(() => 0);
   // Intents recorded in a transaction whose immediate dispatch didn't happen (a crash, a timeout).
   const { dispatchOutbox } = await import("@/lib/outbox");
   const outbox = await dispatchOutbox({ limit: 50 }).catch((e) => {
