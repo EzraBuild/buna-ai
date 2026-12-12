@@ -10,11 +10,14 @@ export default function DashboardError({ error, reset }: { error: Error & { dige
     console.error("[dashboard]", error);
   }, [error]);
   return (
-    <div className="mx-auto max-w-lg rounded-2xl border border-border bg-card p-8 text-center" role="alert">
-      <BeanMark className="mx-auto size-10" title="" />
-      <h1 className="mt-3 text-2xl">This screen didn&apos;t load</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Something went wrong on our side. Your café&apos;s data is safe, and the developer has the details{error.digest ? ` (reference ${error.digest})` : ""}.</p>
-      <button type="button" onClick={reset} className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-roast px-4 py-2 text-sm font-semibold text-cream hover:bg-espresso">
+    <div className="hatch relative max-w-xl border border-line border-l-2 border-l-bad bg-card p-6" role="alert">
+      <div className="flex items-center gap-2">
+        <BeanMark className="size-5 text-muted-foreground" title="" />
+        <span className="label-mono">Error{error.digest ? ` · ref ${error.digest}` : ""}</span>
+      </div>
+      <h1 className="mt-3 text-2xl tracking-tight">This screen didn&apos;t load.</h1>
+      <p className="mt-2 text-[13px] text-muted-foreground">Something went wrong on our side. Your café&apos;s data is safe, and the developer has the details. Try again, or open another screen from the menu.</p>
+      <button type="button" onClick={reset} className="mt-5 inline-flex h-9 items-center gap-1.5 bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/85">
         <RotateCw className="size-4" aria-hidden /> Try again
       </button>
     </div>
