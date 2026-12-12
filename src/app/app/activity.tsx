@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+import { tenantDb } from "@/lib/tenant";
 import { Badge, LiveDot } from "@/components/base";
 import { addisParts, clockLabel, shortDate } from "@/lib/time";
 
@@ -57,9 +57,10 @@ type Entry = { at: Date; who: string; text: string; tone: "good" | "warn" | "bad
 
 /** What each agent just did: policy-gate decisions and agent runs, newest first. */
 export async function ActivityFeed({ businessId, limit = 14 }: { businessId: string; limit?: number }) {
+  const tdb = tenantDb(businessId);
   const [logs, runs] = await Promise.all([
-    db.actionLog.findMany({ where: { businessId }, orderBy: { createdAt: "desc" }, take: limit, select: { capability: true, decision: true, actor: true, reason: true, createdAt: true } }),
-    db.agentRun.findMany({ where: { businessId }, orderBy: { createdAt: "desc" }, take: limit, select: { agent: true, purpose: true, status: true, error: true, createdAt: true } }),
+    tdb.actionLog.findMany({ where: { businessId }, orderBy: { createdAt: "desc" }, take: limit, select: { capability: true, decision: true, actor: true, reason: true, createdAt: true } }),
+    tdb.agentRun.findMany({ where: { businessId }, orderBy: { createdAt: "desc" }, take: limit, select: { agent: true, purpose: true, status: true, error: true, createdAt: true } }),
   ]);
   const entries: Entry[] = [
     ...logs.map((l) => {

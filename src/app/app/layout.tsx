@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { db } from "@/lib/db";
 import { requireAccess, listMemberships } from "@/lib/access";
 import { businessNow, shortDate, clockLabel, addisParts } from "@/lib/time";
 import { Badge, LiveDot } from "@/components/base";
@@ -26,16 +25,16 @@ function isFresh(at: Date | null | undefined): boolean {
 }
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
-  const { business, user, canEdit } = await requireAccess();
+  const { business, user, canEdit, tdb } = await requireAccess();
   const now = businessNow(business);
   const p = addisParts(now);
   const [hiringGoal, activeGoal, memberships, approvals, customers, lastJob] = await Promise.all([
-    db.goal.findFirst({ where: { businessId: business.id, status: { in: ["HIRING", "PLANNING"] } } }),
-    db.goal.findFirst({ where: { businessId: business.id, status: "ACTIVE" } }),
+    tdb.goal.findFirst({ where: { businessId: business.id, status: { in: ["HIRING", "PLANNING"] } } }),
+    tdb.goal.findFirst({ where: { businessId: business.id, status: "ACTIVE" } }),
     listMemberships(user.id),
-    db.approval.findMany({ where: { businessId: business.id, status: "PENDING" }, orderBy: { expiresAt: "asc" }, take: 8, select: { title: true, expiresAt: true } }),
-    db.customer.findMany({ where: { businessId: business.id, firstName: { not: null } }, orderBy: { createdAt: "desc" }, take: 20, select: { firstName: true } }),
-    db.job.findFirst({ where: { finishedAt: { not: null } }, orderBy: { finishedAt: "desc" }, select: { finishedAt: true } }),
+    tdb.approval.findMany({ where: { businessId: business.id, status: "PENDING" }, orderBy: { expiresAt: "asc" }, take: 8, select: { title: true, expiresAt: true } }),
+    tdb.customer.findMany({ where: { businessId: business.id, firstName: { not: null } }, orderBy: { createdAt: "desc" }, take: 20, select: { firstName: true } }),
+    tdb.job.findFirst({ where: { finishedAt: { not: null } }, orderBy: { finishedAt: "desc" }, select: { finishedAt: true } }),
   ]);
   const mode = aiMode();
   const sandbox = isSandbox();

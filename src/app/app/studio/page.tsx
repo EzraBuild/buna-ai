@@ -1,4 +1,3 @@
-import { db } from "@/lib/db";
 import { requireAccess } from "@/lib/access";
 import { Badge, Card, Empty, PageHeader, buttonClass } from "@/components/base";
 import { Clapperboard, ImageIcon } from "lucide-react";
@@ -82,8 +81,8 @@ const statusLabel = (s: string) =>
   ({ PENDING_APPROVAL: "needs your OK", APPROVED: "scheduled", PUBLISHED: "published", PUBLISHING: "publishing", KIT: "post by hand", SKIPPED: "skipped", PAUSED: "paused", FAILED: "failed", DRAFT: "draft" })[s] ?? s.toLowerCase();
 
 export default async function Studio() {
-  const { business, canEdit } = await requireAccess();
-  const accounts = await db.platformAccount.findMany({ where: { businessId: business.id } });
+  const { business, canEdit, tdb } = await requireAccess();
+  const accounts = await tdb.platformAccount.findMany({ where: { businessId: business.id } });
   const ig = accounts.find((a) => a.platform === "INSTAGRAM")?.displayName?.replace(/^@/, "");
   const names = {
     page: accounts.find((a) => a.platform === "FACEBOOK")?.displayName ?? business.name,
@@ -91,8 +90,8 @@ export default async function Studio() {
     channel: business.telegramChannelTitle ?? business.name,
   };
   const [upcomingPosts, recentPosts] = await Promise.all([
-    db.post.findMany({ where: { businessId: business.id, status: { in: ["PENDING_APPROVAL", "APPROVED", "DRAFT", "PAUSED"] } }, orderBy: { scheduledAt: "asc" }, take: 120 }),
-    db.post.findMany({ where: { businessId: business.id, status: { notIn: ["PENDING_APPROVAL", "APPROVED", "DRAFT", "PAUSED"] } }, orderBy: { scheduledAt: "desc" }, take: 60 }),
+    tdb.post.findMany({ where: { businessId: business.id, status: { in: ["PENDING_APPROVAL", "APPROVED", "DRAFT", "PAUSED"] } }, orderBy: { scheduledAt: "asc" }, take: 120 }),
+    tdb.post.findMany({ where: { businessId: business.id, status: { notIn: ["PENDING_APPROVAL", "APPROVED", "DRAFT", "PAUSED"] } }, orderBy: { scheduledAt: "desc" }, take: 60 }),
   ]);
   const posts = [...upcomingPosts, ...recentPosts.reverse()];
   const groups = new Map<string, Post[]>();

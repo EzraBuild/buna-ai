@@ -1,4 +1,3 @@
-import { db } from "@/lib/db";
 import { requireAccess } from "@/lib/access";
 import { Badge, Card, Empty, PageHeader, Stat, Table } from "@/components/base";
 import { DataTable } from "@/components/data-table";
@@ -7,15 +6,15 @@ import { shortDate, dayTimeLabel } from "@/lib/time";
 type Summary = Record<string, { passed: number; failed: number; rubric?: number | null }>;
 
 export default async function Quality() {
-  const { business } = await requireAccess();
+  const { business, tdb } = await requireAccess();
   const [evals, sims, approved, edited, skipped, handoffs, conversations] = await Promise.all([
-    db.evalRun.findMany({ orderBy: { createdAt: "desc" }, take: 10 }),
-    db.simRun.findMany({ orderBy: { createdAt: "desc" }, take: 16 }),
-    db.post.count({ where: { businessId: business.id, approvedAt: { not: null } } }),
-    db.post.count({ where: { businessId: business.id, edited: true } }),
-    db.post.count({ where: { businessId: business.id, status: "SKIPPED" } }),
-    db.conversation.count({ where: { businessId: business.id, handoffReason: { not: null } } }),
-    db.conversation.count({ where: { businessId: business.id, kind: "customer" } }),
+    tdb.evalRun.findMany({ orderBy: { createdAt: "desc" }, take: 10 }),
+    tdb.simRun.findMany({ orderBy: { createdAt: "desc" }, take: 16 }),
+    tdb.post.count({ where: { businessId: business.id, approvedAt: { not: null } } }),
+    tdb.post.count({ where: { businessId: business.id, edited: true } }),
+    tdb.post.count({ where: { businessId: business.id, status: "SKIPPED" } }),
+    tdb.conversation.count({ where: { businessId: business.id, handoffReason: { not: null } } }),
+    tdb.conversation.count({ where: { businessId: business.id, kind: "customer" } }),
   ]);
   const editRate = approved + skipped ? (edited + skipped) / (approved + skipped) : null;
   const latest = evals[0];

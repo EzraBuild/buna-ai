@@ -210,6 +210,7 @@ model PlatformAccount {
   displayName     String?
   accessTokenEnc  String? // AES-256-GCM, see src/lib/crypto.ts
   refreshTokenEnc String?
+  tokenKeyVersion Int? // which TOKEN_ENCRYPTION key encrypted the tokens (rotation)
   tokenExpiresAt  DateTime?
   scopes          String?
   followers       Int?
@@ -1254,4 +1255,16 @@ model OutboxMessage {
   @@index([status, createdAt])
   @@index([businessId, createdAt])
   @@map("outbox")
+}
+
+// Fixed-window counters for rate limits (per Telegram user, per café). Shared by every server
+// instance because it lives in Postgres; old windows are pruned by the tick.
+model RateLimitBucket {
+  key         String
+  windowStart DateTime
+  count       Int      @default(0)
+
+  @@id([key, windowStart])
+  @@index([windowStart])
+  @@map("rate_limits")
 }

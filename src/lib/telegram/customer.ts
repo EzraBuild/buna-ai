@@ -1,3 +1,4 @@
+import { hit, LIMITS } from "@/lib/rate-limit";
 import { db } from "@/lib/db";
 import type { Business, Customer } from "@/generated/prisma/client";
 import type { TgCallback, TgMessage } from "@/lib/telegram/types";
@@ -65,6 +66,10 @@ export async function handleCustomerStart(msg: TgMessage, param: string, updateK
     return;
   }
 
+  if (!(await hit(`claim:${business.id}:${tgId}`, LIMITS.claim, businessNow(business))).allowed) {
+    await sendMessage(tgId, lang === "am" ? "ብዙ ሙከራዎች። እባክዎ ከጥቂት ደቂቃዎች በኋላ ይሞክሩ።" : "That's a lot of tries. Please wait a few minutes and try again.");
+    return;
+  }
   const result = await claimOffer(business, customer, param);
   await sendClaimResult(business, customer, result);
   if (result.kind === "issued" || result.kind === "existing") await maybeAskConsent(business, customer);
@@ -181,6 +186,11 @@ export async function handleCustomerMessage(business: Business, msg: TgMessage, 
     return;
   }
 
+  // One customer can't flood the Concierge (or the café's model budget).
+  if (!(await hit(`concierge:${business.id}:${customer.telegramUserId}`, LIMITS.concierge, businessNow(business))).allowed) {
+    await sendMessage(chat, lang === "am" ? "ብዙ መልዕክቶች ደርሰውናል። እባክዎ ትንሽ ቆይተው ይጻፉ።" : "You've sent a lot of messages. Please wait a few minutes before the next one.");
+    return;
+  }
   // Customer flows in progress (booking slots, rating comment, birth month) are handled by the Concierge job.
   await enqueue({
     type: "customer.message",

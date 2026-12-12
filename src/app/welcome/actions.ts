@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { createBusiness } from "@/lib/business";
@@ -9,9 +10,9 @@ import { randomToken } from "@/lib/crypto";
 
 export async function createCafe(formData: FormData) {
   const user = await requireUser();
-  const name = String(formData.get("name") ?? "").trim();
-  const language = formData.get("language") === "am" ? "am" : "en";
-  if (name.length < 2 || name.length > 60) redirect("/welcome?error=name");
+  const parsed = z.object({ name: z.string().trim().min(2).max(60), language: z.enum(["en", "am"]).catch("en") }).safeParse({ name: formData.get("name"), language: formData.get("language") });
+  if (!parsed.success) redirect("/welcome?error=name");
+  const { name, language } = parsed.data;
   const business = await createBusiness({ name, ownerName: user.name, userId: user.id, language });
   await chooseBusiness(business.id);
   redirect("/app/setup");

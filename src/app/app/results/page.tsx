@@ -1,4 +1,3 @@
-import { db } from "@/lib/db";
 import { requireAccess } from "@/lib/access";
 import { Badge, Card, Empty, PageHeader, Stat, Table } from "@/components/base";
 import { Funnel } from "@/components/charts";
@@ -13,15 +12,15 @@ import { birr } from "@/lib/money";
 const platformName = (p: string) => (p === "TIKTOK" ? "TikTok" : p.charAt(0) + p.slice(1).toLowerCase());
 
 export default async function Results() {
-  const { business, canEdit } = await requireAccess();
+  const { business, canEdit, tdb } = await requireAccess();
   const [funnels, econ, lift, learnings, arms, posts, stats] = await Promise.all([
     platformFunnels(business),
     campaignEconomics(business),
     holdoutLift(business),
-    db.learning.findMany({ where: { businessId: business.id }, orderBy: { updatedAt: "desc" } }),
-    db.arm.findMany({ where: { businessId: business.id }, orderBy: [{ dimension: "asc" }, { option: "asc" }] }),
-    db.post.findMany({ where: { businessId: business.id, status: "PUBLISHED" }, orderBy: { publishedAt: "desc" }, take: 30 }),
-    db.dailyStat.findMany({ where: { businessId: business.id }, orderBy: { date: "desc" }, take: 10 }),
+    tdb.learning.findMany({ where: { businessId: business.id }, orderBy: { updatedAt: "desc" } }),
+    tdb.arm.findMany({ where: { businessId: business.id }, orderBy: [{ dimension: "asc" }, { option: "asc" }] }),
+    tdb.post.findMany({ where: { businessId: business.id, status: "PUBLISHED" }, orderBy: { publishedAt: "desc" }, take: 30 }),
+    tdb.dailyStat.findMany({ where: { businessId: business.id }, orderBy: { date: "desc" }, take: 10 }),
   ]);
   const perPost = await postFunnels(business, posts.map((p) => p.id));
   const totals = Object.values(funnels).reduce((a, f) => ({ opens: a.opens + f.opens, claims: a.claims + f.claims, redemptions: a.redemptions + f.redemptions, revenueCents: a.revenueCents + f.revenueCents, discountCents: a.discountCents + f.discountCents }), { opens: 0, claims: 0, redemptions: 0, revenueCents: 0, discountCents: 0 });

@@ -1,9 +1,10 @@
 "use server";
 
+import { idSchema } from "@/lib/validate";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { db } from "@/lib/db";
 import { requireOwner } from "@/lib/access";
+import { tenantDb } from "@/lib/tenant";
 import { agreeMeasure, continueHiring, resolveTarget, rewindHiring, startGoal, type HiringOut } from "@/lib/agents/manager/hiring";
 import { decideApproval } from "@/lib/runtime/approvals";
 import { enqueue } from "@/lib/jobs/queue";
@@ -28,15 +29,15 @@ function fail(e: unknown): HireResult {
 }
 
 async function hiringGoal(businessId: string) {
-  return db.goal.findFirst({ where: { businessId, status: { in: ["HIRING", "PLANNING"] } }, orderBy: { createdAt: "desc" } });
+  return tenantDb(businessId).goal.findFirst({ where: { businessId, status: { in: ["HIRING", "PLANNING"] } }, orderBy: { createdAt: "desc" } });
 }
 
 export async function hireStart(job: string): Promise<HireResult> {
   try {
-    const { business, member } = await requireOwner();
-    const running = await db.goal.findFirst({ where: { businessId: business.id, status: { in: ["HIRING", "PLANNING", "ACTIVE"] } } });
+    const { business, member, tdb } = await requireOwner();
+    const running = await tdb.goal.findFirst({ where: { businessId: business.id, status: { in: ["HIRING", "PLANNING", "ACTIVE"] } } });
     if (running) return { ok: false, error: "Buna is already working on a goal. Finish or review it first." };
-    if ((await db.menuItem.count({ where: { businessId: business.id } })) === 0) return { ok: false, error: "Add your menu in Setup first, so Buna knows what you sell." };
+    if ((await tdb.menuItem.count({ where: { businessId: business.id } })) === 0) return { ok: false, error: "Add your menu in Setup first, so Buna knows what you sell." };
     await startGoal(business, member, web, text.parse(job));
     revalidatePath("/app", "layout");
     return { ok: true };
@@ -73,6 +74,7 @@ export async function hireAgree(): Promise<HireResult> {
 }
 
 export async function hireChoose(choice: "range" | "keep"): Promise<HireResult> {
+  if (!z.enum(["range", "keep"]).safeParse(choice).success) return { ok: false, error: "Invalid choice." };
   try {
     const { business } = await requireOwner();
     const goal = await hiringGoal(business.id);
@@ -87,6 +89,7 @@ export async function hireChoose(choice: "range" | "keep"): Promise<HireResult> 
 }
 
 export async function hireBack(to: "WHY" | "MEASURE" | "BASELINE"): Promise<HireResult> {
+  if (!z.enum(["WHY", "MEASURE", "BASELINE"]).safeParse(to).success) return { ok: false, error: "Invalid step." };
   try {
     const { business } = await requireOwner();
     const goal = await hiringGoal(business.id);
@@ -102,15 +105,15 @@ export async function hireBack(to: "WHY" | "MEASURE" | "BASELINE"): Promise<Hire
 /** Edit the job itself: this brief is set aside (any plan waiting for approval is rejected) and the chat starts again. */
 export async function hireRestart(): Promise<HireResult> {
   try {
-    const { business } = await requireOwner();
+    const { business, tdb } = await requireOwner();
     const goal = await hiringGoal(business.id);
     if (!goal) return { ok: false, error: "There's no hiring chat in progress." };
-    const pending = await db.plan.findMany({ where: { goalId: goal.id, status: "PENDING_APPROVAL" } });
+    const pending = await tdb.plan.findMany({ where: { goalId: goal.id, status: "PENDING_APPROVAL" } });
     for (const p of pending) {
-      await db.plan.update({ where: { id: p.id }, data: { status: "REJECTED" } });
-      await db.approval.updateMany({ where: { businessId: business.id, status: "PENDING", payload: { path: ["planId"], equals: p.id } }, data: { status: "REJECTED", changeNote: "The owner started the brief again" } });
+      await tdb.plan.update({ where: { id: p.id }, data: { status: "REJECTED" } });
+      await tdb.approval.updateMany({ where: { businessId: business.id, status: "PENDING", payload: { path: ["planId"], equals: p.id } }, data: { status: "REJECTED", changeNote: "The owner started the brief again" } });
     }
-    await db.goal.update({ where: { id: goal.id }, data: { status: "ABANDONED" } });
+    await tdb.goal.update({ where: { id: goal.id }, data: { status: "ABANDONED" } });
     revalidatePath("/app", "layout");
     return { ok: true };
   } catch (e) {
@@ -120,9 +123,10 @@ export async function hireRestart(): Promise<HireResult> {
 
 /** Once the brief is agreed, write the plan right away (instead of waiting for the next tick). */
 async function maybeWritePlan(businessId: string) {
-  const goal = await db.goal.findFirst({ where: { businessId, status: "PLANNING" }, orderBy: { createdAt: "desc" } });
+  const tdb = tenantDb(businessId);
+  const goal = await tdb.goal.findFirst({ where: { businessId, status: "PLANNING" }, orderBy: { createdAt: "desc" } });
   if (!goal) return;
-  const pending = await db.plan.findFirst({ where: { goalId: goal.id, status: "PENDING_APPROVAL" } });
+  const pending = await tdb.plan.findFirst({ where: { goalId: goal.id, status: "PENDING_APPROVAL" } });
   if (pending) return;
   const { job } = await enqueue({ type: "manager.plan", key: `plan:${goal.id}:first`, businessId, payload: { businessId, goalId: goal.id, trigger: "FIRST" } });
   if (job.status === "DONE") {
@@ -144,9 +148,10 @@ export async function hireWritePlan(): Promise<HireResult> {
 }
 
 export async function hireApprovePlan(approvalId: string): Promise<HireResult> {
+  if (!idSchema.safeParse(approvalId).success) return { ok: false, error: "Invalid approval." };
   try {
-    const { business, user } = await requireOwner();
-    const a = await db.approval.findUnique({ where: { id: approvalId } });
+    const { business, user, tdb } = await requireOwner();
+    const a = await tdb.approval.findUnique({ where: { id: approvalId } });
     if (!a || a.businessId !== business.id) return { ok: false, error: "That plan isn't waiting any more." };
     const r = await decideApproval(approvalId, "approve", { userId: user.id });
     if (!r.ok) return { ok: false, error: r.message };
@@ -159,16 +164,17 @@ export async function hireApprovePlan(approvalId: string): Promise<HireResult> {
 }
 
 export async function hireChangePlan(approvalId: string, note: string): Promise<HireResult> {
+  if (!idSchema.safeParse(approvalId).success) return { ok: false, error: "Invalid approval." };
   try {
-    const { business, user } = await requireOwner();
-    const a = await db.approval.findUnique({ where: { id: approvalId } });
+    const { business, user, tdb } = await requireOwner();
+    const a = await tdb.approval.findUnique({ where: { id: approvalId } });
     if (!a || a.businessId !== business.id || !a.goalId) return { ok: false, error: "That plan isn't waiting any more." };
     const body = text.parse(note);
     const r = await decideApproval(approvalId, "change", { userId: user.id }, body);
     if (!r.ok) return { ok: false, error: r.message };
-    await db.note.create({ data: { businessId: business.id, kind: "NOTE", text: `Owner's change to the plan: ${body}` } });
-    const plan = await db.plan.findFirst({ where: { goalId: a.goalId, status: "PENDING_APPROVAL" } });
-    if (plan) await db.plan.update({ where: { id: plan.id }, data: { status: "REJECTED" } });
+    await tdb.note.create({ data: { businessId: business.id, kind: "NOTE", text: `Owner's change to the plan: ${body}` } });
+    const plan = await tdb.plan.findFirst({ where: { goalId: a.goalId, status: "PENDING_APPROVAL" } });
+    if (plan) await tdb.plan.update({ where: { id: plan.id }, data: { status: "REJECTED" } });
     const { job } = await enqueue({ type: "manager.plan", key: `plan:${a.goalId}:change:${Date.now()}`, businessId: business.id, payload: { businessId: business.id, goalId: a.goalId, trigger: "FIRST" } });
     await runJobNow(job.id, "hire");
     revalidatePath("/app", "layout");

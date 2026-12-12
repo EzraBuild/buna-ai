@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { ArrowUpRight, Handshake } from "lucide-react";
-import { db } from "@/lib/db";
 import { requireAccess } from "@/lib/access";
 import { Badge, ButtonLink, Card, Corners, Empty, Notice, PageHeader, buttonClass } from "@/components/base";
 import { Heatmap, Meter, StatusPill } from "@/components/charts";
@@ -33,22 +32,22 @@ function Kpi({ label, children, foot, href }: { label: string; children: React.R
 }
 
 export default async function Today() {
-  const { business, canEdit } = await requireAccess();
+  const { business, canEdit, tdb } = await requireAccess();
   const now = businessNow(business);
   const p = addisParts(now);
   const dayStart = addisStartOfDay(now);
   const dayEnd = new Date(dayStart.getTime() + MS_DAY);
   const [alerts, menuCount, goal, approvals, reviewPosts, todayPosts, claimedToday, redeemedToday, handoffs, bookings, heat] = await Promise.all([
-    db.alert.findMany({ where: { businessId: business.id, resolvedAt: null }, orderBy: { createdAt: "desc" }, take: 6 }),
-    db.menuItem.count({ where: { businessId: business.id } }),
-    db.goal.findFirst({ where: { businessId: business.id, status: { in: ["HIRING", "PLANNING", "ACTIVE", "REVIEW"] } }, orderBy: { createdAt: "desc" } }),
-    db.approval.findMany({ where: { businessId: business.id, status: "PENDING" }, orderBy: { expiresAt: "asc" } }),
-    db.post.findMany({ where: { businessId: business.id, status: "PENDING_APPROVAL" }, orderBy: { scheduledAt: "asc" } }),
-    db.post.findMany({ where: { businessId: business.id, scheduledAt: { gte: dayStart, lt: dayEnd }, status: { notIn: ["SKIPPED"] } }, orderBy: { scheduledAt: "asc" } }),
-    db.code.count({ where: { businessId: business.id, issuedAt: { gte: dayStart, lt: dayEnd } } }),
-    db.redemption.count({ where: { businessId: business.id, createdAt: { gte: dayStart, lt: dayEnd } } }),
-    db.conversation.count({ where: { businessId: business.id, status: "HANDED_OFF" } }),
-    db.booking.count({ where: { businessId: business.id, status: "REQUESTED" } }),
+    tdb.alert.findMany({ where: { businessId: business.id, resolvedAt: null }, orderBy: { createdAt: "desc" }, take: 6 }),
+    tdb.menuItem.count({ where: { businessId: business.id } }),
+    tdb.goal.findFirst({ where: { businessId: business.id, status: { in: ["HIRING", "PLANNING", "ACTIVE", "REVIEW"] } }, orderBy: { createdAt: "desc" } }),
+    tdb.approval.findMany({ where: { businessId: business.id, status: "PENDING" }, orderBy: { expiresAt: "asc" } }),
+    tdb.post.findMany({ where: { businessId: business.id, status: "PENDING_APPROVAL" }, orderBy: { scheduledAt: "asc" } }),
+    tdb.post.findMany({ where: { businessId: business.id, scheduledAt: { gte: dayStart, lt: dayEnd }, status: { notIn: ["SKIPPED"] } }, orderBy: { scheduledAt: "asc" } }),
+    tdb.code.count({ where: { businessId: business.id, issuedAt: { gte: dayStart, lt: dayEnd } } }),
+    tdb.redemption.count({ where: { businessId: business.id, createdAt: { gte: dayStart, lt: dayEnd } } }),
+    tdb.conversation.count({ where: { businessId: business.id, status: "HANDED_OFF" } }),
+    tdb.booking.count({ where: { businessId: business.id, status: "REQUESTED" } }),
     redemptionHeatmap(business.id, now),
   ]);
   const active = goal?.status === "ACTIVE" || goal?.status === "REVIEW";
@@ -236,7 +235,7 @@ export default async function Today() {
           )}
         </Card>
         <Card label="Plan history" title="Every change, and why" flush action={goal && <Link href="/app/goal" className="font-mono text-[11px] uppercase tracking-wider text-dim hover:text-foreground">Goal & plan →</Link>}>
-          {goal ? <PlanTimeline goalId={goal.id} limit={5} /> : <p className="px-4 py-6 text-[13px] text-muted-foreground">The plan and each change to it appear here.</p>}
+          {goal ? <PlanTimeline businessId={business.id} goalId={goal.id} limit={5} /> : <p className="px-4 py-6 text-[13px] text-muted-foreground">The plan and each change to it appear here.</p>}
         </Card>
       </div>
 
