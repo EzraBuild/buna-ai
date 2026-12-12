@@ -2,7 +2,7 @@ import { requireAccess } from "@/lib/access";
 import { isSandbox, SANDBOX_CHANNEL_ID, SANDBOX_PERSONAS } from "@/lib/telegram/sandbox";
 import { PageHeader, Notice, buttonClass } from "@/components/base";
 import { RunButton } from "@/components/client";
-import { AutoRefresh, Phone, type SandboxMsg } from "./phone";
+import { AutoRefresh, TelegramWindow, type SandboxMsg } from "./phone";
 import { clearSandbox, sandboxTick, setupSandbox } from "./actions";
 
 export const metadata = { title: "Telegram sandbox" };
@@ -38,9 +38,8 @@ export default async function SandboxPage() {
     <div className="space-y-5">
       <AutoRefresh />
       <PageHeader
-        eyebrow="Telegram sandbox · no bot token"
         title="Telegram sandbox"
-        subtitle="No bot token is set, so this is where the bot's chats happen. Same router, same jobs, same policy gate as real Telegram."
+        info="No bot token is set, so the bot's chats happen here. Same router, same jobs and the same policy gate as real Telegram. Switch chats on the left to be the owner, a staff member at the counter, or a customer."
         action={
           <div className="flex flex-wrap gap-2">
             {canEdit && <RunButton run={sandboxTick} label="Run the scheduler now" className={buttonClass.secondary} />}
@@ -56,12 +55,14 @@ export default async function SandboxPage() {
           </div>
         </Notice>
       )}
-      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
-        <Phone title="Buna" subtitle={`You, the owner of ${business.name}`} persona="owner" messages={of(chats[0])} placeholder="Tell Buna what you want…" />
-        <Phone title="Buna" subtitle="Hanna at the counter (staff)" persona="staff" messages={of(chats[1])} placeholder="Send a code, e.g. K7Q-42" />
-        <Phone title={business.name} subtitle="Selam, a customer" persona="customer" messages={of(chats[2])} placeholder="Ask about the menu…" />
-        <Phone title={business.telegramChannelTitle ?? "Café channel"} subtitle="The café's Telegram channel" messages={of(chats[3])} channel />
-      </div>
+      <TelegramWindow
+        chats={[
+          { key: "owner", name: "Buna", as: "Owner", subtitle: `bot · you are the owner of ${business.name}`, persona: "owner", placeholder: "Tell Buna what you want…", messages: of(chats[0]) },
+          { key: "staff", name: "Buna", as: "Staff", subtitle: "bot · you are Hanna at the counter", persona: "staff", placeholder: "Send a code, e.g. K7Q-42", messages: of(chats[1]) },
+          { key: "customer", name: business.name, as: "Customer", subtitle: "bot · you are Selam, a customer", persona: "customer", placeholder: "Ask about the menu…", messages: of(chats[2]) },
+          { key: "channel", name: business.telegramChannelTitle ?? "Café channel", as: "Channel", subtitle: "channel · the café's posts", channel: true, messages: of(chats[3]) },
+        ]}
+      />
     </div>
   );
 }

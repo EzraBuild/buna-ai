@@ -4,6 +4,9 @@ import { businessNow, shortDate, clockLabel, addisParts } from "@/lib/time";
 import { Badge } from "@/components/base";
 import { Logo } from "@/components/brand";
 import { ThemeToggle } from "@/components/theme";
+import { Drawer } from "@/components/drawer";
+import { Activity as ActivityIcon } from "lucide-react";
+import { ActivityFeed } from "./activity";
 import { aiMode } from "@/lib/ai/run";
 import { isSandbox } from "@/lib/telegram/sandbox";
 import { CommandPalette, type CommandEntity } from "./command";
@@ -96,6 +99,18 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             <span className={`px-1 text-[13px] max-sm:hidden ${fresh ? "text-muted-foreground" : "text-warn"}`} title={lastJob?.finishedAt ? `Last background job finished ${lastJob.finishedAt.toISOString()}` : "The scheduler hasn't run yet"}>
               {lastJob?.finishedAt ? `Buna worked ${ago(lastJob.finishedAt)}` : "Waiting for the scheduler"}
             </span>
+            <Drawer
+              title="What Buna did"
+              description="Every step each agent took, newest first."
+              trigger={
+                <>
+                  <ActivityIcon className="size-4" aria-hidden /> <span className="max-sm:sr-only">Activity</span>
+                </>
+              }
+              triggerClassName="inline-flex h-8 items-center gap-1.5 border border-line px-2.5 text-[13px] text-muted-foreground transition-colors hover:border-line-strong hover:text-foreground"
+            >
+              <ActivityFeed businessId={business.id} limit={40} />
+            </Drawer>
             <ThemeToggle />
             <span className="md:hidden">
               <UserMenu compact name={user.name} email={user.email} businesses={memberships.map((m) => ({ id: m.businessId, name: m.business.name, current: m.businessId === business.id }))} />
