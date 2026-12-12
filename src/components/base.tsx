@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ElementType, ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { InfoHint } from "@/components/drawer";
 
 export { cn };
 
@@ -96,12 +97,15 @@ export function Card({ children, className, title, action, description, id, labe
   );
 }
 
-export function PageHeader({ title, subtitle, action, eyebrow }: { title: string; subtitle?: ReactNode; action?: ReactNode; eyebrow?: ReactNode }) {
+export function PageHeader({ title, subtitle, action, eyebrow, info }: { title: string; subtitle?: ReactNode; action?: ReactNode; eyebrow?: ReactNode; info?: ReactNode }) {
   return (
     <header className="mb-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
       <div className="min-w-0 max-w-3xl">
         {eyebrow && <div className="label-mono mb-1">{eyebrow}</div>}
-        <h1 className="text-[26px] tracking-tight sm:text-[30px]">{title}</h1>
+        <h1 className="flex items-center gap-3 text-[26px] tracking-tight sm:text-[30px]">
+          {title}
+          {info && <InfoHint>{info}</InfoHint>}
+        </h1>
         {subtitle && <p className="mt-1.5 text-[15px] text-muted-foreground">{subtitle}</p>}
       </div>
       {action && <div className="flex flex-wrap items-center gap-2">{action}</div>}

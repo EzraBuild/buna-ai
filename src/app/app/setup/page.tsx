@@ -1,6 +1,9 @@
 import { requireAccess } from "@/lib/access";
 import { env } from "@/lib/env";
-import { Badge, Card, Notice, PageHeader, buttonClass } from "@/components/base";
+import type { ReactNode } from "react";
+import { Check } from "lucide-react";
+import { Badge, Corners, Notice, PageHeader, buttonClass } from "@/components/base";
+import { Drawer } from "@/components/drawer";
 import type { MenuItemDraft } from "@/lib/agents/reader";
 import {
   ActionButton,
@@ -20,6 +23,40 @@ import { advanceDemoClock } from "../actions";
 import { RunButton } from "@/components/client";
 
 type Hours = Record<string, { open: string; close: string } | null>;
+
+/** One setup step: a card on the page that opens its form in the drawer. */
+function Step({ n, id, title, status, done, optional, width, open, children }: { n: number; id: string; title: string; status: string; done: boolean; optional?: boolean; width?: string; open?: boolean; children: ReactNode }) {
+  return (
+    <Drawer
+      hash={id}
+      defaultOpen={open}
+      title={title}
+      description={status}
+      width={width}
+      triggerClassName="group relative flex h-full min-h-36 w-full flex-col border border-line bg-card p-5 text-left transition-colors hover:border-line-strong"
+      trigger={
+        <>
+          <Corners />
+          <span className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[12px] text-muted-foreground">{String(n).padStart(2, "0")}</span>
+            {done ? (
+              <span className="inline-flex items-center gap-1 text-[12px] text-good">
+                <Check className="size-3.5" aria-hidden /> Done
+              </span>
+            ) : (
+              <span className="text-[12px] text-muted-foreground">{optional ? "Optional" : "To do"}</span>
+            )}
+          </span>
+          <span className="mt-3 text-[16px] font-semibold tracking-tight">{title}</span>
+          <span className="mt-1 text-[13px] leading-snug text-muted-foreground">{status}</span>
+          <span className="mt-auto pt-4 text-[13px] text-muted-foreground transition-colors group-hover:text-foreground">{done ? "Review" : "Set up"} →</span>
+        </>
+      }
+    >
+      <div className="space-y-4 p-6 text-sm">{children}</div>
+    </Drawer>
+  );
+}
 
 export default async function SetupPage({ searchParams }: { searchParams: Promise<{ import?: string; connected?: string; error?: string }> }) {
   const { business, member, canEdit, tdb } = await requireAccess();
@@ -58,25 +95,47 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Setup" subtitle="About 10 minutes. After this, you'll run Buna from Telegram." />
+      <PageHeader title="Setup" subtitle={`${checklist.filter((c) => c.done).length} of ${checklist.length} done · about 10 minutes, then you run Buna from Telegram`} info="Each card sets up one thing. Click it to open the form on the right. Buna only uses prices from your menu, and only messages people who opted in." />
       {!canEdit && <Notice tone="warn">You&apos;re viewing the demo café read-only.</Notice>}
       {sp.connected && <Notice tone="good">{sp.connected} connected.</Notice>}
       {sp.error && <Notice tone="bad">{sp.error}</Notice>}
 
-      <Card title={`Checklist · ${checklist.filter((c) => c.done).length} of ${checklist.length}`}>
-        <ul className="grid gap-1.5 sm:grid-cols-2">
-          {checklist.map((c) => (
-            <li key={c.label}>
-              <a href={c.href} className="flex items-center gap-2 text-sm">
-                <span className={c.done ? "text-emerald-600" : "text-latte"}>{c.done ? "●" : "○"}</span>
-                <span className={c.done ? "text-muted-foreground line-through" : "text-espresso"}>{c.label}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </Card>
-
-      <Card title="Telegram" className="scroll-mt-4" action={<span id="telegram" />}>
+      <section aria-label="Setup steps" className="grid items-stretch gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        <Step n={1} id="menu" title="Menu" width="max-w-5xl" open={Boolean(sp.import && pendingImport)} done={menu.length > 0 && menu.some((m) => m.costFloorCents > 0)} status={menu.length ? `${menu.length} items · ${menu.filter((m) => m.costFloorCents > 0).length} with a cost floor` : "Photograph or paste your menu. Buna never invents a price."}>
+        <div className="space-y-5">
+          {pendingImport && (
+            <ImportReview key={pendingImport.id} importId={pendingImport.id} items={(pendingImport.items ?? []) as unknown as MenuItemDraft[]} disabled={!canEdit} />
+          )}
+          <div className="grid gap-5 sm:grid-cols-2">
+            <div>
+              <div className="mb-1 text-sm font-medium">Photograph your menu</div>
+              <MenuPhotoForm disabled={!canEdit} />
+              <p className="mt-1 text-xs text-muted-foreground">You can also send the photo to the bot in Telegram.</p>
+            </div>
+            <div>
+              <div className="mb-1 text-sm font-medium">Or paste it</div>
+              <MenuTextForm disabled={!canEdit} />
+            </div>
+          </div>
+          <div>
+            <div className="mb-1 flex items-center justify-between text-sm font-medium">
+              <span>{menu.length} items</span>
+              <span className="text-xs font-normal text-muted-foreground">Cost floor: no offer ever sells the item below this price.</span>
+            </div>
+            <div className="divide-y divide-border">
+              {menu.map((m) => (
+                <MenuItemForm
+                  key={`${m.id}-${m.updatedAt.getTime()}`}
+                  disabled={!canEdit}
+                  item={{ id: m.id, name: m.name, nameAm: m.nameAm, category: m.category, priceBirr: m.priceCents / 100, costFloorBirr: m.costFloorCents / 100, fastingFriendly: m.fastingFriendly, available: m.available, neverDiscount: m.neverDiscount, pinned: m.pinned }}
+                />
+              ))}
+              {canEdit && <MenuItemForm disabled={!canEdit} />}
+            </div>
+          </div>
+        </div>
+        </Step>
+        <Step n={2} id="telegram" title="Telegram" done={Boolean(owner?.telegramUserId && business.telegramChannelId && staff.some((x) => x.telegramUserId))} status={[owner?.telegramUserId ? "You're linked" : "Link your Telegram", business.telegramChannelId ? "channel connected" : "add the bot to your channel", `${staff.filter((x) => x.telegramUserId).length} staff linked`].join(" · ")}>
         {!bot && <Notice tone="warn">TELEGRAM_BOT_USERNAME isn&apos;t set, so links can&apos;t be shown yet.</Notice>}
         <div className="space-y-4 text-sm">
           <div>
@@ -122,60 +181,8 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
             </div>
           </div>
         </div>
-      </Card>
-
-      <Card title="Menu" action={<span id="menu" />}>
-        <div className="space-y-5">
-          {pendingImport && (
-            <ImportReview key={pendingImport.id} importId={pendingImport.id} items={(pendingImport.items ?? []) as unknown as MenuItemDraft[]} disabled={!canEdit} />
-          )}
-          <div className="grid gap-5 sm:grid-cols-2">
-            <div>
-              <div className="mb-1 text-sm font-medium">Photograph your menu</div>
-              <MenuPhotoForm disabled={!canEdit} />
-              <p className="mt-1 text-xs text-muted-foreground">You can also send the photo to the bot in Telegram.</p>
-            </div>
-            <div>
-              <div className="mb-1 text-sm font-medium">Or paste it</div>
-              <MenuTextForm disabled={!canEdit} />
-            </div>
-          </div>
-          <div>
-            <div className="mb-1 flex items-center justify-between text-sm font-medium">
-              <span>{menu.length} items</span>
-              <span className="text-xs font-normal text-muted-foreground">Cost floor: no offer ever sells the item below this price.</span>
-            </div>
-            <div className="divide-y divide-border">
-              {menu.map((m) => (
-                <MenuItemForm
-                  key={`${m.id}-${m.updatedAt.getTime()}`}
-                  disabled={!canEdit}
-                  item={{ id: m.id, name: m.name, nameAm: m.nameAm, category: m.category, priceBirr: m.priceCents / 100, costFloorBirr: m.costFloorCents / 100, fastingFriendly: m.fastingFriendly, available: m.available, neverDiscount: m.neverDiscount, pinned: m.pinned }}
-                />
-              ))}
-              {canEdit && <MenuItemForm disabled={!canEdit} />}
-            </div>
-          </div>
-        </div>
-      </Card>
-
-      <Card title="Your voice" action={<span id="voice" />}>
-        <p className="mb-3 text-sm text-muted-foreground">Paste a few past posts. The Copywriter learns your tone from these and from your edits.</p>
-        <VoiceForm disabled={!canEdit} />
-        <ul className="mt-4 space-y-2">
-          {voice.map((v) => (
-            <li key={v.id} className="flex items-start justify-between gap-3 rounded-lg bg-secondary/60 p-2 text-sm">
-              <span lang={v.language} className="whitespace-pre-wrap">{v.text}</span>
-              <span className="flex shrink-0 items-center gap-2">
-                <Badge>{v.source === "OWNER_EDIT" ? "your edit" : v.language}</Badge>
-                <ActionButton run={actions.deleteVoiceExample.bind(null, v.id)} label="✕" disabled={!canEdit} />
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Card>
-
-      <Card title="Platforms" action={<span id="platforms" />}>
+        </Step>
+        <Step n={3} id="platforms" title="Platforms" done={connectedCount >= 2} status={`${connectedCount} connected · Facebook, Instagram, TikTok and your Telegram channel`}>
         <div className="grid gap-5 sm:grid-cols-2">
           {(["FACEBOOK", "INSTAGRAM", "TIKTOK"] as const).map((p) => {
             const a = acct(p);
@@ -212,9 +219,23 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
             <p className="mt-1 text-xs text-muted-foreground">Connect it by making the bot an admin (see Telegram above).</p>
           </div>
         </div>
-      </Card>
-
-      <Card title="Café details" action={<span id="details" />}>
+        </Step>
+        <Step n={4} id="voice" title="Your voice" done={voice.length >= 3} status={voice.length ? `${voice.length} past posts and edits` : "Paste a few past posts so the Copywriter learns your tone"}>
+        <p className="mb-3 text-sm text-muted-foreground">Paste a few past posts. The Copywriter learns your tone from these and from your edits.</p>
+        <VoiceForm disabled={!canEdit} />
+        <ul className="mt-4 space-y-2">
+          {voice.map((v) => (
+            <li key={v.id} className="flex items-start justify-between gap-3 rounded-lg bg-secondary/60 p-2 text-sm">
+              <span lang={v.language} className="whitespace-pre-wrap">{v.text}</span>
+              <span className="flex shrink-0 items-center gap-2">
+                <Badge>{v.source === "OWNER_EDIT" ? "your edit" : v.language}</Badge>
+                <ActionButton run={actions.deleteVoiceExample.bind(null, v.id)} label="✕" disabled={!canEdit} />
+              </span>
+            </li>
+          ))}
+        </ul>
+        </Step>
+        <Step n={5} id="details" title="Café details" width="max-w-2xl" done={Boolean(business.reviewLink) && business.privacyRegistered} status={[business.address ?? "Address, hours", business.reviewLink ? "review link set" : "no review link"].join(" · ")}>
         <DetailsForm
           disabled={!canEdit}
           b={{
@@ -229,9 +250,8 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
             hours: business.hours as Hours,
           }}
         />
-      </Card>
-
-      <Card title="How Buna works for you">
+        </Step>
+        <Step n={6} id="settings" title="How Buna works" width="max-w-2xl" done status={`Autonomy level ${business.autonomyLevel} · loyalty after ${business.loyaltyStampsGoal} stamps`}>
         <SettingsForm
           disabled={!canEdit}
           s={{
@@ -245,21 +265,8 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
             maxPartySize: rules.maxPartySize ?? 8,
           }}
         />
-      </Card>
-
-      {business.isDemo && (
-        <Card title="Demo clock (demo café only)">
-          <p className="mb-3 text-sm text-muted-foreground">Moves this café&apos;s clock forward and runs the tick, so scheduled posts, the brief and the forecast happen on camera. Everything still goes through the same runtime and policy gate.</p>
-          <div className="flex flex-wrap gap-2">
-            <RunButton run={advanceDemoClock.bind(null, 60)} label="+1 hour" disabled={!canEdit} />
-            <RunButton run={advanceDemoClock.bind(null, 6 * 60)} label="+6 hours" disabled={!canEdit} />
-            <RunButton run={advanceDemoClock.bind(null, 24 * 60)} label="+1 day" disabled={!canEdit} />
-            <RunButton run={advanceDemoClock.bind(null, 0)} label="Reset to real time" disabled={!canEdit} />
-          </div>
-        </Card>
-      )}
-
-      <Card title="Competitor watch">
+        </Step>
+        <Step n={7} id="competitors" title="Competitor watch" optional done={competitors.length > 0} status={competitors.length ? `${competitors.length} channels watched weekly` : "Name a few competitors' public Telegram channels"}>
         <p className="mb-3 text-sm text-muted-foreground">Name a few competitors&apos; public Telegram channels. Once a week the Scout sums up their offers and prices.</p>
         <ul className="mb-3 space-y-1 text-sm">
           {competitors.map((c) => (
@@ -270,7 +277,19 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
           ))}
         </ul>
         <CompetitorForm disabled={!canEdit} />
-      </Card>
+        </Step>
+        {business.isDemo && (
+          <Step n={8} id="demo-clock" title="Demo clock" optional done={false} status="Move this café's clock forward to see posts, the brief and the forecast happen">
+          <p className="mb-3 text-sm text-muted-foreground">Moves this café&apos;s clock forward and runs the tick, so scheduled posts, the brief and the forecast happen on camera. Everything still goes through the same runtime and policy gate.</p>
+          <div className="flex flex-wrap gap-2">
+            <RunButton run={advanceDemoClock.bind(null, 60)} label="+1 hour" disabled={!canEdit} />
+            <RunButton run={advanceDemoClock.bind(null, 6 * 60)} label="+6 hours" disabled={!canEdit} />
+            <RunButton run={advanceDemoClock.bind(null, 24 * 60)} label="+1 day" disabled={!canEdit} />
+            <RunButton run={advanceDemoClock.bind(null, 0)} label="Reset to real time" disabled={!canEdit} />
+          </div>
+          </Step>
+        )}
+      </section>
     </div>
   );
 }

@@ -1,5 +1,4 @@
 import { db } from "@/lib/db";
-import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { requireAccess } from "@/lib/access";
 import { Badge, ButtonLink, Corners, Empty, PageHeader } from "@/components/base";
@@ -8,7 +7,7 @@ import { planApprovalSummary } from "@/lib/runtime/plan-text";
 import { shortDate } from "@/lib/time";
 import { birr } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { EditStep, HireChat, Stepper, type Entry, type HireState } from "./hire-chat";
+import { EditStep, HireChat, type Entry, type HireState } from "./hire-chat";
 import { STEPS, type StepKey } from "./steps";
 import type { Goal } from "@/generated/prisma/client";
 
@@ -39,20 +38,22 @@ function Contract({ goal, current, ownerName, cafe, editable, planLine }: { goal
   const signed = goal?.status === "ACTIVE";
   const agreed = Boolean(goal?.agreedAt);
   const filled = rows.filter((r) => r.value).length;
+  const shownRows = rows.filter((r) => r.value || r.step === current);
+  const later = rows.filter((r) => !r.value && r.step !== current);
   return (
-    <section className="relative min-w-0 border border-line bg-card xl:sticky xl:top-20" aria-label="Goal contract">
+    <section className="relative flex h-full min-h-0 min-w-0 flex-col border border-line bg-card" aria-label="Goal contract">
       <Corners />
-      <div className="flex h-12 items-center justify-between border-b border-line px-5">
+      <div className="flex h-12 shrink-0 items-center justify-between border-b border-line px-5">
         <span className="text-[15px] font-semibold tracking-tight">Goal contract</span>
         <Badge tone={signed ? "good" : agreed ? "brand" : "neutral"}>{signed ? `Signed${goal?.agreedAt ? ` · ${shortDate(goal.agreedAt)}` : ""}` : agreed ? "Measure agreed" : `Draft · ${filled} of ${rows.length}`}</Badge>
       </div>
-      <div className="relative px-5 pb-4 pt-4">
-        <div className="text-[13px] text-muted-foreground">Buna × {cafe}</div>
-        <h2 className="mt-1 text-xl tracking-tight">{goal?.measureText && agreed ? goal.measureText : "The brief, filling in as you answer"}</h2>
+      <div className="shrink-0 px-5 py-3.5">
+        <div className="text-[12px] text-muted-foreground">Buna × {cafe}</div>
+        <h2 lang={goal?.measureText && /[ሀ-፿]/.test(goal.measureText) ? "am" : undefined} className="mt-0.5 text-[17px] leading-snug tracking-tight">{goal?.measureText && agreed ? goal.measureText : "Fills in as you answer"}</h2>
       </div>
-      <dl className="divide-y divide-line border-y border-line">
-        {rows.map((r) => (
-          <div key={r.key} className={cn("grid grid-cols-[5.75rem_1fr_auto] items-baseline gap-3 px-5 py-2.5 text-[13px]", !r.value && "text-muted-foreground")}>
+      <dl className="min-h-0 flex-1 divide-y divide-line overflow-y-auto border-t border-line">
+        {shownRows.map((r) => (
+          <div key={r.key} className={cn("grid grid-cols-[5.75rem_1fr_auto] items-baseline gap-3 px-5 py-2 text-[13px]", !r.value && "text-muted-foreground")}>
             <dt className="text-muted-foreground">{r.label}</dt>
             <dd lang={r.value && /[ሀ-፿]/.test(r.value) ? "am" : undefined} className="min-w-0">
               {r.value ?? <span className="text-xs">{current === r.step ? "In the chat now" : "Waiting"}</span>}
@@ -60,16 +61,23 @@ function Contract({ goal, current, ownerName, cafe, editable, planLine }: { goal
             <span>{editable && r.value && r.edit && <EditStep to={r.edit} label={r.label.toLowerCase()} />}</span>
           </div>
         ))}
+        {later.length > 0 && (
+          <div className="px-5 py-2.5 text-[12px] text-muted-foreground">
+            Still to agree: {[...new Set(later.map((r) => r.label.toLowerCase()))].join(", ")}
+          </div>
+        )}
       </dl>
-      <div className="grid grid-cols-2 gap-5 px-5 py-4">
-        <div>
-          <div className={cn("h-7 text-[15px] font-medium", agreed ? "text-foreground" : "text-muted-foreground")}>{agreed ? ownerName : ""}</div>
-          <div className="border-t border-line pt-1.5 text-xs text-muted-foreground">Owner · {agreed && goal?.agreedAt ? `agreed ${shortDate(goal.agreedAt)}` : "not agreed yet"}</div>
-        </div>
-        <div>
-          <div className={cn("h-7 text-[15px] font-medium", agreed ? "text-foreground" : "text-muted-foreground")}>{agreed ? "Buna" : ""}</div>
-          <div className="border-t border-line pt-1.5 text-xs text-muted-foreground">Manager agent · reports daily</div>
-        </div>
+      <div className="flex shrink-0 items-center justify-between gap-3 border-t border-line px-5 py-3 text-[12px] text-muted-foreground">
+        <span>
+          {agreed ? (
+            <>
+              Agreed by <span className="font-medium text-foreground">{ownerName}</span> and <span className="font-medium text-foreground">Buna</span>
+            </>
+          ) : (
+            "Not agreed yet"
+          )}
+        </span>
+        <span>{agreed && goal?.agreedAt ? shortDate(goal.agreedAt) : "Buna reports daily"}</span>
       </div>
     </section>
   );
@@ -122,42 +130,28 @@ export default async function HirePage() {
     const active = await tdb.plan.findFirst({ where: { goalId: goal.id, status: "ACTIVE" }, orderBy: { version: "desc" }, select: { version: true, hypothesis: true } });
     planLine = active ? `v${active.version} running · ${active.hypothesis}` : "approved";
   }
-  const stepNo = current === "DONE" ? 5 : STEPS.findIndex((s) => s.key === current) + 1;
   const editable = canEdit && (goal?.status === "HIRING" || goal?.status === "PLANNING");
 
   return (
     <div className="space-y-5">
-      {state.kind === "active" ? (
-        <PageHeader
-          eyebrow="The brief · signed"
-          title="The brief"
-          subtitle="What you and Buna agreed. Buna works to this until the deadline, then reviews it with you."
-          action={
+      <PageHeader
+        title={state.kind === "active" ? "The brief" : "Hire Buna"}
+        info={
+          state.kind === "active"
+            ? "What you and Buna agreed. Buna works to this until the deadline, then reviews it with you. Changes to a signed brief go through your approval: ask Buna in Telegram."
+            : "A five-minute brief, like the first conversation with a new hire: the job, why it matters, how it's measured, where you are today, then Buna's plan. Edit any answer on the contract and the chat goes back to that step."
+        }
+        action={
+          state.kind === "active" ? (
             <ButtonLink href="/app/goal" variant="secondary">
               Goal & plan <ArrowRight className="size-3.5" aria-hidden />
             </ButtonLink>
-          }
-        />
-      ) : (
-        <PageHeader eyebrow={`Hiring · step ${stepNo} of 5`} title="Hire Buna" subtitle="A five-minute brief, like the first conversation with a new hire. Buna asks, you answer, and the contract on the right fills in." />
-      )}
-      <Stepper current={current} />
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,440px)] 2xl:grid-cols-[minmax(0,1fr)_minmax(0,520px)]">
-        <HireChat entries={entries} state={state} canEdit={canEdit} ownerFirstName={ownerFirstName} />
-        <div className="space-y-3">
-          <Contract goal={goal} current={current} ownerName={user.name} cafe={business.name} editable={editable} planLine={planLine} />
-          {state.kind === "active" ? (
-            <p className="text-xs text-muted-foreground">
-              Changes to a signed brief go through your approval. Ask Buna in Telegram, or see{" "}
-              <Link href="/app/goal" className="text-muted-foreground underline underline-offset-4 hover:text-foreground">
-                Goal &amp; plan
-              </Link>
-              .
-            </p>
-          ) : (
-            <p className="text-xs text-muted-foreground">Edit any answer on the contract: the chat goes back to that step.</p>
-          )}
-        </div>
+          ) : undefined
+        }
+      />
+      <div className="grid gap-5 xl:h-[calc(100dvh-13.5rem)] xl:min-h-[480px] xl:grid-cols-[minmax(0,1fr)_minmax(0,400px)] 2xl:grid-cols-[minmax(0,1fr)_minmax(0,460px)]">
+        <HireChat entries={entries} state={state} canEdit={canEdit} ownerFirstName={ownerFirstName} current={current} />
+        <Contract goal={goal} current={current} ownerName={user.name} cafe={business.name} editable={editable} planLine={planLine} />
       </div>
     </div>
   );
