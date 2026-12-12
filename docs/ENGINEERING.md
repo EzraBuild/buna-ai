@@ -2,6 +2,8 @@
 
 How Buna stays correct when things happen twice, at once, or halfway. Each section says what the rule is, where the code is, and which test proves it. The integration tests (`tests/integration/`) run against a real Postgres with a real connection pool, so concurrency in them is real.
 
+1. [Idempotency](#1-idempotency-nothing-happens-twice) · 2. [Money, time and consistency](#2-money-time-and-consistency) · 3. [Security](#3-security) · 4. [LLM safety](#4-llm-safety) · 5. [Outside APIs](#5-outside-apis) · 6. [Observability](#6-observability) · 7. [Data and privacy](#7-data-and-privacy) · [Proof and CI](#proof-and-ci)
+
 ## 1. Idempotency: nothing happens twice
 
 | Rule | How | Code | Proof |
@@ -95,6 +97,19 @@ Telegram, Meta (Facebook and Instagram), TikTok and Open-Meteo.
 | `/delete` hard-deletes, keeping anonymous totals | One transaction. Deleted: the customer, conversations and messages, bookings (the owner is told about upcoming ones), RSVPs to upcoming events, the loyalty card and stamps, the chat state, the jobs and raw Telegram updates about them (a running job loses its payload), the model runs that answered them (their prompts quote the customer) with steps and cached answers, the log of messages sent to them, their rate-limit counters and the demo phone. Kept without the person: codes, redemptions, ratings (comments deleted) and RSVPs to past events, so budgets, results and attendance stay right. `CUSTOMER_DATA` lists every table that can hold customer data; a test fails when the schema gains one that isn't listed. Messages already delivered to the owner's Telegram (hand-offs) are outside Buna's reach. | `privacy.ts` (`deleteCustomerData`, `CUSTOMER_DATA`) | `privacy.test.ts`: every table covered; after `/delete` nothing names the person (including the `/delete` tap itself); totals unchanged; another customer untouched; deleting twice is harmless |
 
 ## Proof and CI
+
+The eight concurrency and failure proofs, all in `tests/integration/` on a real Postgres:
+
+| Scenario | Test |
+| --- | --- |
+| Two (six) concurrent redemptions of one code: one succeeds | `idempotency.test.ts` |
+| Overlapping ticks: every job runs once | `idempotency.test.ts` (three ticks, 40 jobs) |
+| The same webhook update delivered more than once: processed once | `idempotency.test.ts` |
+| A double-tapped approval: the action runs once | `idempotency.test.ts` |
+| Concurrent offers against one budget: never negative | `money.test.ts` |
+| A crash mid-job: the lease expires and the job completes once | `idempotency.test.ts` |
+| The model returns a bad schema: retried, then fails visibly | `llm.test.ts` |
+| 100 concurrent claims: no errors, no duplicates | `idempotency.test.ts` |
 
 - `npm test`: unit and database tests (local Postgres via `prisma dev`).
 - `npm run test:integration`: the integration suite on a real Postgres. Locally it starts an embedded Postgres 18 for the run; in CI it uses a Postgres service container (`INTEGRATION_DATABASE_URL`).
