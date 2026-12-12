@@ -2,7 +2,7 @@
 
 Buna is hired by a café owner with a goal in plain words ("my afternoons are empty"). It asks why that matters, agrees how success is measured, reads the starting point, and writes its own plan. A **Manager** agent then leads five specialists (**Scout, Copywriter, Designer, Concierge, Analyst**) across Facebook, Instagram, TikTok and Telegram, tracks a daily forecast, replans when the numbers fall behind, and asks the owner only about important actions. Every customer it brings in is counted through a one-time code redeemed at the counter.
 
-The full design is in [`docs/DESIGN.md`](docs/DESIGN.md). Status: [`docs/STATUS.md`](docs/STATUS.md). Eval results: [`docs/EVALS.md`](docs/EVALS.md).
+The full design is in [`docs/DESIGN.md`](docs/DESIGN.md), the visual design system in [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md), and screenshots of every screen in [`docs/screenshots/after/`](docs/screenshots/after/). Status: [`docs/STATUS.md`](docs/STATUS.md). Eval results: [`docs/EVALS.md`](docs/EVALS.md).
 
 ## Try it
 
@@ -124,7 +124,7 @@ The **scripted model** (`src/lib/ai/scripted.ts`) is a deterministic stand-in fo
 3. `APP_URL=https://<your-app>.vercel.app npm run telegram:setup` sets the webhook (with the secret token) and the bot's commands.
 4. cron-job.org: a job every 5 minutes, `GET https://<your-app>.vercel.app/api/tick`, header `Authorization: Bearer <TICK_SECRET>`, timeout 60 s.
 5. Add the production redirect URIs to Google, Meta and TikTok, and verify the TikTok URL prefix.
-6. To fill the demo café with a simulated month: `npm run sim -- --business demo-cafe --scenario steady --main-db` (labelled as simulated in the video).
+6. To fill the demo café with a simulated month: `npm run demo:month`. It resets the local demo café to its seed, then plays the steady scenario into it with real rendered images (labelled as simulated in the video). It refuses a non-local database unless you pass `--yes`.
 
 ## Privacy
 
