@@ -11,6 +11,20 @@ const nextConfig: NextConfig = {
     serverActions: { bodySizeLimit: "4mb" },
   },
   poweredByHeader: false,
+  // After a move to a custom domain (APP_URL), people who open an old address (REDIRECT_HOSTS,
+  // e.g. buna-ai.vercel.app) land on the new one. /api keeps answering on every host, so the
+  // Telegram webhook, the scheduler and health checks never break during the move.
+  async redirects() {
+    const target = process.env.APP_URL?.replace(/\/$/, "");
+    const hosts = (process.env.REDIRECT_HOSTS ?? "")
+      .split(",")
+      .map((h) => h.trim())
+      .filter(Boolean);
+    if (!target) return [];
+    return hosts
+      .filter((host) => !target.includes(host))
+      .map((host) => ({ source: "/:path((?!api/).*)", has: [{ type: "host" as const, value: host }], destination: `${target}/:path`, permanent: false }));
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders(process.env.NODE_ENV !== "production") }];
   },

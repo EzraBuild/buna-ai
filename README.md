@@ -8,8 +8,8 @@ The full design is in [`docs/DESIGN.md`](docs/DESIGN.md), the visual design syst
 
 | | |
 | --- | --- |
-| Live dashboard | **<DEMO_URL>** (sign in with Google, then "Open the demo café" for a read-only tour) |
-| The café's bot | **https://t.me/<BOT_USERNAME>** |
+| Live dashboard | **https://buna.justsee.me** (sign in with Google, then "Open the demo café" for a read-only tour) |
+| The café's bot | **https://t.me/buna_ai_bot** |
 | The demo channel | **<CHANNEL_LINK>** |
 
 **Claim and redeem a code (2 minutes, two phones):**
@@ -159,7 +159,7 @@ flowchart LR
 2. Add the service keys in Vercel (`vercel env add NAME production --sensitive`, or the dashboard): `GEMINI_API_KEY`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_USERNAME`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, `DEV_ALERT_CHAT_ID`, `DEMO_OWNER_EMAILS`. In the GitHub `production` environment, add the secret `VERCEL_TOKEN` (Vercel → Account → Tokens). The deploy job reads everything else from Vercel.
 3. Merge the release pull request from `dev` into `main`. The Deploy workflow migrates, deploys and smoke-tests. Then seed the demo café once: `DATABASE_URL=<direct url> npm run db:seed`.
 4. The bot sets itself up: on its first run the tick registers the Telegram webhook with the server's own secret token, plus the command menu, and checks it every 6 hours. `npm run telegram:setup` does the same by hand, if you have the values locally.
-5. cron-job.org: every 5 minutes, `GET https://buna-ai.vercel.app/api/tick` with the header `Authorization: Bearer <TICK_SECRET>` and a 60 s timeout.
+5. cron-job.org: every 5 minutes, `GET https://buna.justsee.me/api/tick` with the header `Authorization: Bearer <TICK_SECRET>` and a 60 s timeout.
 6. Add the production redirect URIs to Google (`/api/auth/callback/google`), Meta and TikTok.
 7. Point an uptime monitor at `GET /api/health`. With `Authorization: Bearer <TICK_SECRET>` it also returns the checks, job metrics and SLOs. Developer alerts go to `DEV_ALERT_CHAT_ID` on Telegram.
 
@@ -167,6 +167,7 @@ Operations:
 - **Roll back:** `vercel rollback`, or promote an earlier deployment in the Vercel dashboard. The Deploy workflow does this by itself when the smoke test fails.
 - **Rotate the token encryption key:** set the new `TOKEN_ENCRYPTION_KEY` and `TOKEN_ENCRYPTION_KEY_VERSION`, move the old key to `TOKEN_ENCRYPTION_PREVIOUS_KEYS` (`1:<base64>`), then run `npm run tokens:rotate`.
 - **Fill the demo café with a simulated month:** `npm run demo:month`. It resets the demo café to its seed, then plays the steady scenario into it (labelled as simulated in the video). It refuses a non-local database unless you pass `--yes`. On a deployed database, follow it with `npm run demo:freeze -- --yes`. That unlinks the simulator's fake Telegram ids and takes the café out of the scheduler's daily duties, so the live bot never messages them; the month's data stays for the dashboard. The live demo was filled this way.
+- **Put a locally played month on the deployed database:** a month plays in minutes on a local database but takes hours over a slow link, so play it locally (and use the Telegram sandbox if you like), then copy it: `SOURCE_DATABASE_URL=<local> TARGET_DATABASE_URL=<deployed, direct> npx tsx scripts/copy-business.ts demo-cafe --yes`, then `DATABASE_URL=<deployed, direct> npm run demo:freeze -- --yes`. The copy replaces the café in one transaction: if anything fails, the old one stays.
 
 ## Branches
 

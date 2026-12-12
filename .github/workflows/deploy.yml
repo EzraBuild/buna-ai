@@ -8,7 +8,7 @@ name: Deploy
 #
 # Needs, in the GitHub "production" environment:
 #   secrets  VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID
-#   vars     APP_URL (the production URL, e.g. https://buna-ai.vercel.app)
+#   vars     APP_URL (the production URL, e.g. https://buna.justsee.me)
 # Everything else (the database URLs included) comes from the project's production settings in
 # Vercel, the single place they're kept.
 on:
