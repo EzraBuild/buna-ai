@@ -9,6 +9,16 @@ import { db } from "@/lib/db";
  */
 
 /** Small seeded PRNG (mulberry32) so tests and the simulator are reproducible. */
+/** A 32-bit seed from a string (FNV-1a), for reproducible draws. */
+export function seedFrom(text: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h >>> 0;
+}
+
 export function rng(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
