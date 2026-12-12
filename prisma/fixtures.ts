@@ -129,7 +129,9 @@ export async function createFixture(spec: FixtureSpec, opts: { slug?: string; is
     for (const name of spec.staff ?? []) {
       if (!(await tx.member.findFirst({ where: { businessId, role: "STAFF", name } }))) await tx.member.create({ data: { businessId, role: "STAFF", name, linkToken: randomToken() } });
     }
-  });
+    // Dozens of round trips: against a remote database (Neon in Frankfurt, from Addis) that takes
+    // longer than Prisma's 5 s default.
+  }, { maxWait: 20_000, timeout: 120_000 });
   return { business: await db.business.findUniqueOrThrow({ where: { id: businessId } }), created };
 }
 
