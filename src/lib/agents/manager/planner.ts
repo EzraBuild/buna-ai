@@ -5,7 +5,7 @@ import { planSchema, type Plan } from "@/lib/runtime/plan-schema";
 import { validatePlan, offerHash, type ValidationContext } from "@/lib/runtime/validator";
 import { planCapabilityGuide } from "@/lib/runtime/capabilities";
 import { calendarContext, contextBlock, menuContext, rulesAndNotes, todayContext, platformsContext } from "@/lib/agents/context";
-import { drawPreferences } from "@/lib/learning/thompson";
+import { drawPreferences, seedFrom } from "@/lib/learning/thompson";
 import { offerWindowSchema, type OfferWindow } from "@/lib/attribution/offers";
 import { committedBudgetCents } from "@/lib/runtime/approvals";
 import { savePlanVersion, diffPlans, StalePlanError } from "@/lib/runtime/plans";
@@ -84,7 +84,9 @@ export async function planningPrompt(business: Business, goal: Goal, trigger: st
     rulesAndNotes(business.id),
     platformsContext(business.id),
     calendarContext(business, PLAN_HORIZON_DAYS + 3),
-    drawPreferences(business.id),
+    // Seeded by the café, its day and the trigger: exploration still varies day to day, and a
+    // simulated month (or an eval) can be replayed exactly.
+    drawPreferences(business.id, seedFrom(`${business.name}|${addisDayKey(businessNow(business))}|${trigger}|${extra.errors?.length ?? 0}`)),
   ]);
   const vctx = await buildValidationContext(business, goal);
   const campaigns = await db.campaign.findMany({ where: { goalId: goal.id, status: { in: ["ACTIVE", "PAUSED"] } } });

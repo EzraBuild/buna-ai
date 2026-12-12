@@ -3,6 +3,7 @@ import type { Business, Campaign, Customer } from "@/generated/prisma/client";
 import { Prisma } from "@/generated/prisma/client";
 import { randomCode } from "@/lib/crypto";
 import { businessNow } from "@/lib/time";
+import { seedFrom } from "@/lib/learning/thompson";
 import { nextWindowOccurrence, occurrenceLabel, untilLabel, offerWindowSchema, REDEEM_GRACE_MS } from "@/lib/attribution/offers";
 
 /**
@@ -39,7 +40,8 @@ export async function upsertCustomer(business: Business, user: TelegramUserLike,
         telegramUserId,
         firstName: user.first_name ?? null,
         language: user.language_code?.startsWith("am") ? "am" : "en",
-        holdout: Math.random() * 100 < business.holdoutPercent,
+        // A stable draw per café and Telegram account (uniform, reproducible in the simulator).
+        holdout: (seedFrom(`${business.name}|${telegramUserId}`) % 10_000) / 100 < business.holdoutPercent,
         isTest: opts.isTest ?? false,
         firstSeenAt: businessNow(business),
       },
