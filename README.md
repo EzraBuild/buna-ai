@@ -151,12 +151,12 @@ flowchart LR
   3. deploy to production;
   4. smoke-test `/api/health`, rolling back to the previous deployment if it doesn't answer.
 - **One path to production:** Vercel's own Git deploys are off (`vercel.json`). The Vercel preset (Next.js), the region (Frankfurt) and the Node version (24) are set in the repo, not in a dashboard.
-- **Secrets:** runtime secrets live in Vercel (encrypted, write-only). The deploy job reads `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` and `DATABASE_DIRECT_URL` from the GitHub `production` environment, and only `main` can deploy to it. Nothing secret is in the repo, and the server refuses to start in production with a missing or malformed setting.
+- **Secrets:** runtime secrets live in Vercel (encrypted, write-only), the single place they're kept. The deploy job holds only `VERCEL_TOKEN` and the project ids, in the GitHub `production` environment, and only `main` can deploy to it. It pulls the rest from Vercel, migrating with the database's direct URL. Nothing secret is in the repo, and the server refuses to start in production with a missing or malformed setting.
 
 ## Deploy (first time)
 
-1. Create the free services and put their values in Vercel (`vercel env add NAME production --sensitive`): `DATABASE_URL` and `DIRECT_URL` (Neon), `GEMINI_API_KEY`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_USERNAME`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, `DEV_ALERT_CHAT_ID`, `DEMO_OWNER_EMAILS`. The generated secrets (`BETTER_AUTH_SECRET`, `TICK_SECRET`, `TELEGRAM_WEBHOOK_SECRET`, `TOKEN_ENCRYPTION_KEY`) and `APP_URL` are already set.
-2. In the GitHub `production` environment, add the secrets `VERCEL_TOKEN` (Vercel → Account → Tokens) and `DATABASE_DIRECT_URL` (Neon's direct URL).
+1. The database is Neon (Frankfurt), installed through the Vercel Marketplace (`vercel integration add neon --meta region=fra1 -e production`). It sets `DATABASE_URL` (pooled, for the app) and `DATABASE_URL_UNPOOLED` (direct, for migrations) in the project. The generated secrets (`BETTER_AUTH_SECRET`, `TICK_SECRET`, `TELEGRAM_WEBHOOK_SECRET`, `TOKEN_ENCRYPTION_KEY`) and `APP_URL` are set too.
+2. Add the service keys in Vercel (`vercel env add NAME production --sensitive`, or the dashboard): `GEMINI_API_KEY`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_USERNAME`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, `DEV_ALERT_CHAT_ID`, `DEMO_OWNER_EMAILS`. In the GitHub `production` environment, add the secret `VERCEL_TOKEN` (Vercel → Account → Tokens). The deploy job reads everything else from Vercel.
 3. Merge the release pull request from `dev` into `main`. The Deploy workflow migrates, deploys and smoke-tests. Then seed the demo café once: `DATABASE_URL=<direct url> npm run db:seed`.
 4. `APP_URL=https://buna-ai.vercel.app npm run telegram:setup` sets the bot's webhook (with the secret token) and its commands.
 5. cron-job.org: every 5 minutes, `GET https://buna-ai.vercel.app/api/tick` with the header `Authorization: Bearer <TICK_SECRET>` and a 60 s timeout.
