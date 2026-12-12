@@ -1,7 +1,9 @@
 import { requireAccess } from "@/lib/access";
 import { Badge, ButtonLink, Card, Empty, Notice, PageHeader, Table } from "@/components/base";
 import { PlanTimeline } from "../plan-timeline";
-import { Likelihood, Meter, StatusPill } from "@/components/charts";
+import { StatusPill } from "@/components/charts";
+import { ProgressChart } from "@/components/viz";
+import { goalTrend } from "../data";
 import { computeForecast } from "@/lib/analytics/metrics";
 import { addDays, addisDayKey, addisParts, businessNow, clockLabel, dayKeyToDate, shortDate, weekdayName } from "@/lib/time";
 import { birr } from "@/lib/money";
@@ -26,12 +28,13 @@ export default async function GoalPage() {
     );
   }
   const now = businessNow(business);
-  const [f, plans, checkpoints, campaigns, cal] = await Promise.all([
+  const [f, plans, checkpoints, campaigns, cal, trend] = await Promise.all([
     goal.status === "ACTIVE" ? computeForecast(business, goal) : Promise.resolve(null),
     tdb.plan.findMany({ where: { goalId: goal.id }, orderBy: { version: "desc" } }),
     tdb.checkpoint.findMany({ where: { goalId: goal.id, plan: { status: { in: ["ACTIVE", "PENDING_APPROVAL"] } } }, orderBy: { date: "asc" } }),
     tdb.campaign.findMany({ where: { goalId: goal.id }, include: { _count: { select: { codes: true, redemptions: true } } }, orderBy: { startsAt: "asc" } }),
     calendarContext(business, 14),
+    goal.status === "ACTIVE" ? goalTrend(goal, now) : Promise.resolve(null),
   ]);
   const current = plans.find((p) => p.status === "ACTIVE") ?? plans.find((p) => p.status === "PENDING_APPROVAL");
   const tasks = current ? await tdb.planTask.findMany({ where: { planId: current.id }, orderBy: { due: "asc" } }) : [];
@@ -56,29 +59,25 @@ export default async function GoalPage() {
       <PageHeader eyebrow={<>Goal · {goal.status.toLowerCase()}</>} title="Goal & plan" subtitle={goal.measureText ?? undefined} />
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
-        <Card label="Progress" title="Customers through the door">
+        <Card title="Customers through the door" description="Counted by codes redeemed at your counter, in the goal's hours.">
           {f && goal.target ? (
             <div className="space-y-5">
-              <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
-                <span className="text-5xl leading-none font-medium tracking-tight tabular-nums">{f.progress}</span>
-                <span className="pb-1 font-mono text-sm text-dim">of {goal.target} redeemed</span>
+              <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+                <div>
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-5xl leading-none font-semibold tracking-tight">{f.progress}</span>
+                    <span className="text-[15px] text-muted-foreground">of {goal.target}</span>
+                  </div>
+                </div>
                 <StatusPill status={f.status} className="mb-1" />
-                <span className="ml-auto pb-1 font-mono text-xs text-muted-foreground">heading for about {f.expectedAtDeadline}{goal.deadline ? ` by ${shortDate(goal.deadline)}` : ""}</span>
-              </div>
-              <div>
-                <div className="relative">
-                  <Meter value={f.progress} max={goal.target} accent title={`${f.progress} of ${goal.target} redeemed`} />
-                  {checkpoints.map((c) => (
-                    <span key={c.id} className="absolute -top-1 h-3.5 w-px bg-foreground/40" style={{ left: `${Math.min(100, (c.expectedRedemptions / goal.target!) * 100)}%` }} title={`Checkpoint ${shortDate(c.date)}: ${c.expectedRedemptions} expected`} aria-hidden />
-                  ))}
-                </div>
-                <div className="mt-1.5 flex justify-between font-mono text-[10px] text-dim">
-                  <span>0</span>
-                  <span>ticks: checkpoints</span>
-                  <span>{goal.target}</span>
+                <div className="ml-auto grid grid-cols-2 gap-x-8 gap-y-1 pb-1 text-[13px]">
+                  <span className="text-muted-foreground">Likely to reach it</span>
+                  <span className="font-semibold">{Math.round(f.probability * 100)}%</span>
+                  <span className="text-muted-foreground">Heading for</span>
+                  <span className="font-semibold">about {f.expectedAtDeadline}{goal.deadline ? ` by ${shortDate(goal.deadline)}` : ""}</span>
                 </div>
               </div>
-              <Likelihood probability={f.probability} />
+              {trend && <ProgressChart actual={trend.points} target={goal.target} start={trend.start} deadline={trend.deadline} forecast={f.expectedAtDeadline} height={260} />}
               {goal.offersPaused && <Notice tone="warn">New offers are paused: the goal looks out of reach. Move the deadline, lower the target or raise the budget.</Notice>}
             </div>
           ) : (

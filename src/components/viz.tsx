@@ -77,6 +77,9 @@ function ticks(max: number, count = 4): number[] {
 }
 
 const fmtNum = (v: number) => Math.round(v).toLocaleString("en-US");
+/** "Jan 4", in Addis Ababa time (charts format dates themselves: functions can't cross from the server). */
+const addisDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "Africa/Addis_Ababa" });
+const dayLabel = (t: number) => addisDay.format(new Date(t));
 
 function Tooltip({ x, y, width, children }: { x: number; y: number; width: number; children: ReactNode }) {
   const left = Math.min(Math.max(8, x + 12), width - 188);
@@ -111,7 +114,6 @@ export function ProgressChart({
   forecast,
   label = "Customers redeemed",
   height = 240,
-  dateLabel,
 }: {
   actual: Point[];
   target: number;
@@ -120,8 +122,8 @@ export function ProgressChart({
   forecast?: number | null;
   label?: string;
   height?: number;
-  dateLabel: (t: number) => string;
 }) {
+  const dateLabel = dayLabel;
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
   const gid = useId().replace(/:/g, "");

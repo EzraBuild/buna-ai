@@ -156,79 +156,78 @@ export default async function Today() {
       </section>
 
       <div className="grid items-start gap-5 xl:grid-cols-3">
-        <Card title="Progress toward the goal" description={goal?.target && goal.deadline ? `${goal.target} extra customers by ${shortDate(goal.deadline)}, counted by codes redeemed in the goal's hours.` : undefined} className="xl:col-span-2">
-          {trend && goal?.target ? (
-            <ProgressChart actual={trend.points} target={goal.target} start={trend.start} deadline={trend.deadline} forecast={f?.expectedAtDeadline ?? null} dateLabel={(t) => shortDate(new Date(t))} />
-          ) : (
-            <Empty title="No goal running yet">Once you approve a plan, customers redeemed toward the goal show up here day by day, with the pace that reaches the target.</Empty>
-          )}
-        </Card>
-
-        <Card id="approvals" title="Needs you" description={approvals.length ? `${approvals.length} ${approvals.length === 1 ? "decision" : "decisions"} waiting` : "Buna asks only about what matters, like a new discount."} flush className="xl:row-span-2">
-          {approvals.length === 0 ? (
-            <p className="px-5 py-6 text-[14px] text-muted-foreground">You&apos;re all caught up.{handoffs + bookings > 0 ? ` ${handoffs} customer messages and ${bookings} bookings are waiting in Customers.` : ""}</p>
-          ) : (
-            <ul className="divide-y divide-line">
-              {approvals.map((a) => (
-                <li key={a.id} className="space-y-3 px-5 py-4">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[14px] font-semibold">{a.title}</span>
-                      {a.costCents ? <Badge tone="brand">up to {birr(a.costCents)}</Badge> : null}
-                    </div>
-                    <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-[13px] text-muted-foreground">{a.summary.trim()}</p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <RunButton run={decide.bind(null, a.id, "approve")} label="Approve" className={buttonClass.accent} disabled={!canEdit} />
-                    <RunButton run={decide.bind(null, a.id, "reject")} label="No" className={buttonClass.secondary} disabled={!canEdit} />
-                    <span className="text-xs text-muted-foreground">until {dayTimeLabel(a.expiresAt)}</span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-
-        <Card title="Customers per day" description="Codes redeemed at the counter, last 14 days" className="xl:col-span-2">
-          {daily.some((d) => d.v > 0) ? <Columns data={daily.map((d) => ({ label: d.label, v: d.v }))} label="Customers per day" /> : <Empty title="No redemptions yet">Each code your staff redeem at the counter shows up here.</Empty>}
-        </Card>
-      </div>
-
-      <div className="grid items-start gap-5 xl:grid-cols-3">
-        <Card title="Posts to review" description={groups.size ? `${groups.size} waiting · ${todayGroups} planned today, ${published} out` : `${todayGroups} planned today, ${published} out`} flush className="xl:col-span-2" action={<Link href="/app/studio" className="text-[13px] text-muted-foreground hover:text-foreground">Post studio →</Link>}>
-          {groups.size === 0 ? (
-            <p className="px-5 py-6 text-[14px] text-muted-foreground">No drafts waiting.{business.autonomyLevel >= 2 ? " At this level posts go out on time unless you edit or skip them." : ""}</p>
-          ) : (
-            <ul className="divide-y divide-line">
-              {[...groups.entries()].slice(0, 6).map(([gid, ps]) => (
-                <li key={gid} className="flex flex-wrap items-center gap-3 px-5 py-3 text-[13px]">
-                  <span className="w-24 shrink-0 tabular-nums text-muted-foreground">{dayTimeLabel(ps[0].scheduledAt)}</span>
-                  <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
-                    {ps.map((x) => (
-                      <PlatformGlyph key={x.id} platform={x.platform} className="size-4" />
-                    ))}
-                  </span>
-                  <span lang={ps[0].language} className="min-w-0 flex-1 truncate">
-                    {ps[0].caption}
-                  </span>
-                  <span className="flex gap-2">
-                    <RunButton run={postDecision.bind(null, gid, "approve")} label="Approve" disabled={!canEdit} />
-                    <RunButton run={postDecision.bind(null, gid, "skip")} label="Skip" disabled={!canEdit} />
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-        <section className="min-w-0 overflow-hidden rounded-2xl border border-line bg-card shadow-card" aria-label="What Buna did">
-          <FeedHeader />
-          <div className="max-h-[420px] overflow-y-auto">
-            <ActivityFeed businessId={business.id} limit={14} />
-          </div>
-          <Link href="/app/agents" className="block border-t border-line px-5 py-3 text-[13px] text-muted-foreground hover:text-foreground">
-            Every step each agent took →
-          </Link>
-        </section>
+        <div className="min-w-0 space-y-5 xl:col-span-2">
+            <Card title="Progress toward the goal" description={goal?.target && goal.deadline ? `${goal.target} extra customers by ${shortDate(goal.deadline)}, counted by codes redeemed in the goal's hours.` : undefined}>
+              {trend && goal?.target ? (
+                <ProgressChart actual={trend.points} target={goal.target} start={trend.start} deadline={trend.deadline} forecast={f?.expectedAtDeadline ?? null} />
+              ) : (
+                <Empty title="No goal running yet">Once you approve a plan, customers redeemed toward the goal show up here day by day, with the pace that reaches the target.</Empty>
+              )}
+            </Card>
+            <Card title="Customers per day" description="Codes redeemed at the counter, last 14 days">
+              {daily.some((d) => d.v > 0) ? <Columns data={daily.map((d) => ({ label: d.label, v: d.v }))} label="Customers per day" /> : <Empty title="No redemptions yet">Each code your staff redeem at the counter shows up here.</Empty>}
+            </Card>
+            <Card title="Posts to review" description={groups.size ? `${groups.size} waiting · ${todayGroups} planned today, ${published} out` : `${todayGroups} planned today, ${published} out`} flush action={<Link href="/app/studio" className="text-[13px] text-muted-foreground hover:text-foreground">Post studio →</Link>}>
+              {groups.size === 0 ? (
+                <p className="px-5 py-6 text-[14px] text-muted-foreground">No drafts waiting.{business.autonomyLevel >= 2 ? " At this level posts go out on time unless you edit or skip them." : ""}</p>
+              ) : (
+                <ul className="divide-y divide-line">
+                  {[...groups.entries()].slice(0, 6).map(([gid, ps]) => (
+                    <li key={gid} className="flex flex-wrap items-center gap-3 px-5 py-3 text-[13px]">
+                      <span className="w-24 shrink-0 tabular-nums text-muted-foreground">{dayTimeLabel(ps[0].scheduledAt)}</span>
+                      <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground">
+                        {ps.map((x) => (
+                          <PlatformGlyph key={x.id} platform={x.platform} className="size-4" />
+                        ))}
+                      </span>
+                      <span lang={ps[0].language} className="min-w-0 flex-1 truncate">
+                        {ps[0].caption}
+                      </span>
+                      <span className="flex gap-2">
+                        <RunButton run={postDecision.bind(null, gid, "approve")} label="Approve" disabled={!canEdit} />
+                        <RunButton run={postDecision.bind(null, gid, "skip")} label="Skip" disabled={!canEdit} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+        </div>
+        <div className="min-w-0 space-y-5">
+            <Card id="approvals" title="Needs you" description={approvals.length ? `${approvals.length} ${approvals.length === 1 ? "decision" : "decisions"} waiting` : "Buna asks only about what matters, like a new discount."} flush>
+              {approvals.length === 0 ? (
+                <p className="px-5 py-6 text-[14px] text-muted-foreground">You&apos;re all caught up.{handoffs + bookings > 0 ? ` ${handoffs} customer messages and ${bookings} bookings are waiting in Customers.` : ""}</p>
+              ) : (
+                <ul className="divide-y divide-line">
+                  {approvals.map((a) => (
+                    <li key={a.id} className="space-y-3 px-5 py-4">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[14px] font-semibold">{a.title}</span>
+                          {a.costCents ? <Badge tone="brand">up to {birr(a.costCents)}</Badge> : null}
+                        </div>
+                        <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-[13px] text-muted-foreground">{a.summary.trim()}</p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <RunButton run={decide.bind(null, a.id, "approve")} label="Approve" className={buttonClass.accent} disabled={!canEdit} />
+                        <RunButton run={decide.bind(null, a.id, "reject")} label="No" className={buttonClass.secondary} disabled={!canEdit} />
+                        <span className="text-xs text-muted-foreground">until {dayTimeLabel(a.expiresAt)}</span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+            <section className="min-w-0 overflow-hidden rounded-2xl border border-line bg-card shadow-card" aria-label="What Buna did">
+              <FeedHeader />
+              <div className="max-h-[420px] overflow-y-auto">
+                <ActivityFeed businessId={business.id} limit={14} />
+              </div>
+              <Link href="/app/agents" className="block border-t border-line px-5 py-3 text-[13px] text-muted-foreground hover:text-foreground">
+                Every step each agent took →
+              </Link>
+            </section>
+        </div>
       </div>
     </div>
   );
