@@ -210,6 +210,7 @@ model PlatformAccount {
   displayName     String?
   accessTokenEnc  String? // AES-256-GCM, see src/lib/crypto.ts
   refreshTokenEnc String?
+  tokenKeyVersion Int? // which TOKEN_ENCRYPTION key encrypted the tokens (rotation)
   tokenExpiresAt  DateTime?
   scopes          String?
   followers       Int?
@@ -1255,3 +1256,4 @@ model OutboxMessage {
   @@index([businessId, createdAt])
   @@map("outbox")
 }
+

@@ -1,7 +1,8 @@
+import { safeFetch } from "@/lib/http";
 import { db } from "@/lib/db";
 import type { Business, Post } from "@/generated/prisma/client";
 import { appUrl, requireEnv } from "@/lib/env";
-import { decrypt, encrypt } from "@/lib/crypto";
+import { currentKeyVersion, decrypt, encrypt } from "@/lib/crypto";
 import { businessNow, addisDayKey, MS_DAY } from "@/lib/time";
 
 /**
@@ -44,11 +45,11 @@ export function tiktokAuthorizeUrl(state: string): string {
 type TokenResponse = { access_token: string; expires_in: number; open_id: string; refresh_token: string; refresh_expires_in: number; scope: string; error?: string; error_description?: string };
 
 async function tokenRequest(params: Record<string, string>): Promise<TokenResponse> {
-  const res = await fetch("https://open.tiktokapis.com/v2/oauth/token/", {
+  const res = await safeFetch("https://open.tiktokapis.com/v2/oauth/token/", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_key: requireEnv("TIKTOK_CLIENT_KEY", "TikTok"), client_secret: requireEnv("TIKTOK_CLIENT_SECRET", "TikTok"), ...params }),
-    signal: AbortSignal.timeout(20_000),
+    timeoutMs: 20_000,
   });
   const body = (await res.json()) as TokenResponse;
   if (!res.ok || body.error || !body.access_token) throw new TikTokError(body.error ?? String(res.status), body.error_description ?? "token request failed");
@@ -59,7 +60,7 @@ export async function connectTikTok(businessId: string, code: string): Promise<s
   const t = await tokenRequest({ code, grant_type: "authorization_code", redirect_uri: tiktokRedirectUri() });
   let displayName = "TikTok";
   try {
-    const me = await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name", { headers: { authorization: `Bearer ${t.access_token}` } });
+    const me = await safeFetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name", { headers: { authorization: `Bearer ${t.access_token}` }, timeoutMs: 15_000 });
     const body = (await me.json()) as { data?: { user?: { display_name?: string } } };
     displayName = body.data?.user?.display_name ?? displayName;
   } catch {
@@ -72,6 +73,7 @@ export async function connectTikTok(businessId: string, code: string): Promise<s
     displayName,
     accessTokenEnc: encrypt(t.access_token),
     refreshTokenEnc: encrypt(t.refresh_token),
+    tokenKeyVersion: currentKeyVersion(),
     tokenExpiresAt: new Date(now.getTime() + t.expires_in * 1000),
     scopes: t.scope,
     lastError: null,
@@ -104,7 +106,7 @@ export async function uploadPhotoDraft(business: Business, post: Post): Promise<
   if (sentToday >= TIKTOK_DAILY_LIMIT) throw new TikTokError("spam_risk_too_many_pending_share", `Already ${sentToday} TikTok drafts in the last day (limit ${TIKTOK_DAILY_LIMIT}) on ${today}`);
   const token = await accessToken(business.id);
   const [firstLine] = post.caption.split("\n");
-  const res = await fetch("https://open.tiktokapis.com/v2/post/publish/content/init/", {
+  const res = await safeFetch("https://open.tiktokapis.com/v2/post/publish/content/init/", {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json; charset=UTF-8" },
     body: JSON.stringify({

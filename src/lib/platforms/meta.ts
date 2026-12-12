@@ -1,7 +1,8 @@
+import { safeFetch } from "@/lib/http";
 import { db } from "@/lib/db";
 import type { Business, Post } from "@/generated/prisma/client";
 import { env, requireEnv, appUrl } from "@/lib/env";
-import { decrypt, encrypt } from "@/lib/crypto";
+import { currentKeyVersion, decrypt, encrypt } from "@/lib/crypto";
 import type { RecentPost } from "@/lib/platforms/audience";
 
 /**
@@ -31,9 +32,9 @@ export async function metaFetch<T>(path: string, params: Record<string, string>,
   let res: Response;
   if (method === "GET") {
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
-    res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+    res = await safeFetch(url.toString(), { timeoutMs: 20_000 });
   } else {
-    res = await fetch(url, { method: "POST", body: new URLSearchParams(params), signal: AbortSignal.timeout(30_000) });
+    res = await safeFetch(url.toString(), { method: "POST", body: new URLSearchParams(params), timeoutMs: 30_000 });
   }
   const body = (await res.json().catch(() => ({}))) as { error?: { code: number; error_subcode?: number; message: string } } & T;
   if (!res.ok || body.error) throw new MetaError(body.error?.code ?? res.status, body.error?.error_subcode, body.error?.message ?? `HTTP ${res.status}`);
@@ -70,15 +71,15 @@ export async function connectMeta(businessId: string, code: string): Promise<{ p
   const now = new Date();
   await db.platformAccount.upsert({
     where: { businessId_platform: { businessId, platform: "FACEBOOK" } },
-    create: { businessId, platform: "FACEBOOK", status: "CONNECTED", externalId: page.id, displayName: page.name, accessTokenEnc: tokenEnc, followers: page.followers_count ?? page.fan_count ?? null, scopes: META_SCOPES.join(","), connectedAt: now },
-    update: { status: "CONNECTED", externalId: page.id, displayName: page.name, accessTokenEnc: tokenEnc, followers: page.followers_count ?? page.fan_count ?? null, lastError: null, connectedAt: now },
+    create: { businessId, platform: "FACEBOOK", status: "CONNECTED", externalId: page.id, displayName: page.name, accessTokenEnc: tokenEnc, tokenKeyVersion: currentKeyVersion(), followers: page.followers_count ?? page.fan_count ?? null, scopes: META_SCOPES.join(","), connectedAt: now },
+    update: { status: "CONNECTED", externalId: page.id, displayName: page.name, accessTokenEnc: tokenEnc, tokenKeyVersion: currentKeyVersion(), followers: page.followers_count ?? page.fan_count ?? null, lastError: null, connectedAt: now },
   });
   const ig = page.instagram_business_account;
   if (ig) {
     await db.platformAccount.upsert({
       where: { businessId_platform: { businessId, platform: "INSTAGRAM" } },
-      create: { businessId, platform: "INSTAGRAM", status: "CONNECTED", externalId: ig.id, displayName: ig.username ? `@${ig.username}` : "Instagram", accessTokenEnc: tokenEnc, followers: ig.followers_count ?? null, scopes: META_SCOPES.join(","), connectedAt: now },
-      update: { status: "CONNECTED", externalId: ig.id, displayName: ig.username ? `@${ig.username}` : "Instagram", accessTokenEnc: tokenEnc, followers: ig.followers_count ?? null, lastError: null, connectedAt: now },
+      create: { businessId, platform: "INSTAGRAM", status: "CONNECTED", externalId: ig.id, displayName: ig.username ? `@${ig.username}` : "Instagram", accessTokenEnc: tokenEnc, tokenKeyVersion: currentKeyVersion(), followers: ig.followers_count ?? null, scopes: META_SCOPES.join(","), connectedAt: now },
+      update: { status: "CONNECTED", externalId: ig.id, displayName: ig.username ? `@${ig.username}` : "Instagram", accessTokenEnc: tokenEnc, tokenKeyVersion: currentKeyVersion(), followers: ig.followers_count ?? null, lastError: null, connectedAt: now },
     });
   }
   return { page: page.name, instagram: ig?.username ?? null };
