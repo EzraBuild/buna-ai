@@ -36,9 +36,10 @@ export default async function SandboxPage() {
   const of = (id: string) => rows.filter((r) => r.chatId === id).slice(-80).map(toMsg);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <AutoRefresh />
       <PageHeader
+        eyebrow="Telegram sandbox · no bot token"
         title="Telegram sandbox"
         subtitle="No bot token is set, so this is where the bot's chats happen. Same router, same jobs, same policy gate as real Telegram."
         action={
