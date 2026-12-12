@@ -139,9 +139,13 @@ export async function seedNationalCalendar(): Promise<number> {
   const { calendarForYear } = await import("../src/lib/calendar/ethiopian");
   const entries = [2026, 2027, 2028].flatMap(calendarForYear);
   // The national table is derived, not edited: replace it in one transaction (never half-written).
-  await db.$transaction([
-    db.calendarDay.deleteMany({ where: { businessId: null } }),
-    db.calendarDay.createMany({ data: entries.map((e) => ({ businessId: null, date: new Date(`${e.date}T00:00:00.000Z`), kind: e.kind, name: e.name, nameAm: e.nameAm, notes: e.notes ?? null })) }),
-  ]);
+  await db.$transaction(
+    async (tx) => {
+      await tx.calendarDay.deleteMany({ where: { businessId: null } });
+      await tx.calendarDay.createMany({ data: entries.map((e) => ({ businessId: null, date: new Date(`${e.date}T00:00:00.000Z`), kind: e.kind, name: e.name, nameAm: e.nameAm, notes: e.notes ?? null })) });
+    },
+    // About 850 rows: more than Prisma's 5 s default on a slow or remote database.
+    { maxWait: 20_000, timeout: 120_000 },
+  );
   return entries.length;
 }
