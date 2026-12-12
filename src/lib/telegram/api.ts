@@ -38,7 +38,7 @@ export class TelegramError extends Error {
 }
 
 /** Methods that create something: never retried after a timeout or 5xx (it may have gone out). */
-const CREATES = /^(send|copy|forward)/;
+const CREATES = /^(send(?!ChatAction)|copy|forward)/;
 
 export interface TelegramTransport {
   call<T = unknown>(method: string, params: Record<string, unknown>, file?: { field: string; data: Uint8Array; filename: string; mime: string }): Promise<T>;
@@ -120,7 +120,7 @@ export class RecordingTransport implements TelegramTransport {
   }
   textsTo(chatId: string | number): string[] {
     return this.calls
-      .filter((c) => String(c.params.chat_id) === String(chatId))
+      .filter((c) => String(c.params.chat_id) === String(chatId) && c.method !== "sendChatAction")
       .map((c) => String(c.params.text ?? c.params.caption ?? ""));
   }
   clear() {
@@ -248,6 +248,11 @@ export async function sendDocument(chatId: string | number, file: { data: Uint8A
   return viaOutbox("sendDocument", chatId, `${file.filename}|${digest}|${caption}`, () =>
     transport.call<SentMessage>("sendDocument", { chat_id: chatId, caption: caption.slice(0, CAPTION_LIMIT) || undefined }, { field: "document", data: file.data, filename: file.filename, mime: file.mime }),
   );
+}
+
+/** "typing…" in the chat while a reply is being written. Best effort: never fails the update. */
+export async function sendTyping(chatId: string | number): Promise<void> {
+  await transport.call("sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => {});
 }
 
 export async function editKeyboard(chatId: string | number, messageId: number | string, keyboard?: InlineKeyboard): Promise<void> {

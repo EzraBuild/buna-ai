@@ -1,4 +1,5 @@
 import { RetryLaterError } from "@/lib/http";
+import { currentContext } from "@/lib/context";
 import { db, type Tx } from "@/lib/db";
 import type { Job } from "@/generated/prisma/client";
 import { Prisma } from "@/generated/prisma/client";
@@ -66,6 +67,10 @@ export async function enqueue(input: EnqueueInput, tx?: Tx): Promise<{ job: Job;
     skipDuplicates: true,
   });
   const job = await client.job.findUniqueOrThrow({ where: { idempotencyKey: input.key } });
+  // Queued while handling something (a reply to a message, an approval's execution) and due now:
+  // the caller runs it right away instead of leaving it for the next tick.
+  const ctx = currentContext();
+  if (res.count === 1 && ctx?.followUps && job.runAt.getTime() <= Date.now() + 1_000) ctx.followUps.push(job.id);
   return { job, created: res.count === 1 };
 }
 

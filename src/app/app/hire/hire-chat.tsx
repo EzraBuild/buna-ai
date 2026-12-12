@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, CornerDownLeft, Loader2, PenLine } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -16,7 +16,7 @@ export type HireState =
   | { kind: "answer"; step: "WHY" | "BASELINE" }
   | { kind: "measure"; target: number; window: string; deadline: string; budget: string }
   | { kind: "choose"; high: number; target: number }
-  | { kind: "planning"; approvalId: string | null; planSummary: string | null }
+  | { kind: "planning"; approvalId: string | null; planSummary: string | null; working: boolean }
   | { kind: "active" };
 
 
@@ -95,23 +95,38 @@ export function HireChat({ entries, state, canEdit, ownerFirstName }: { entries:
   const [changing, setChanging] = useState(false);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  // The owner's message shows at once; the server's transcript replaces it when the reply lands
+  // (the action revalidates the page in the same round trip, so nothing flickers or vanishes).
+  const [shown, addShown] = useOptimistic(entries, (list, e: Entry) => [...list, e]);
   const router = useRouter();
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [entries.length, pending]);
+  }, [shown.length, pending]);
 
-  const run = (fn: () => Promise<HireResult>, after?: () => void) =>
+  // While the plan is being written in the background, look again every 2 seconds.
+  const writing = state.kind === "planning" && state.working;
+  useEffect(() => {
+    if (!writing) return;
+    const t = setInterval(() => router.refresh(), 2000);
+    return () => clearInterval(t);
+  }, [writing, router]);
+
+  const run = (fn: () => Promise<HireResult>, said?: string) =>
     start(async () => {
+      if (said) {
+        addShown({ role: "owner", text: said, step: "" });
+        setText("");
+      }
       const r = await fn();
       if (r.ok) {
         setError(null);
-        setText("");
         setChanging(false);
-        after?.();
-      } else setError(r.error);
-      router.refresh();
+      } else {
+        setError(r.error);
+        if (said) setText(said); // give the words back so nothing typed is lost
+      }
     });
 
   const composer = (placeholder: string, send: (t: string) => Promise<HireResult>, suggestions: string[] = []) => (
@@ -129,7 +144,8 @@ export function HireChat({ entries, state, canEdit, ownerFirstName }: { entries:
         className="flex items-end gap-2 border border-input bg-background p-2 transition-colors focus-within:border-crema"
         onSubmit={(e) => {
           e.preventDefault();
-          if (text.trim()) run(() => send(text));
+          const said = text.trim();
+          if (said) run(() => send(said), said);
         }}
       >
         <label htmlFor="hire-input" className="sr-only">
@@ -143,11 +159,12 @@ export function HireChat({ entries, state, canEdit, ownerFirstName }: { entries:
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
-              if (text.trim()) run(() => send(text));
+              const said = text.trim();
+              if (said) run(() => send(said), said);
             }
           }}
           placeholder={placeholder}
-          disabled={!canEdit || pending}
+          disabled={!canEdit}
           className="min-h-[3rem] flex-1 resize-none bg-transparent px-1.5 py-1 text-[14px] outline-none placeholder:text-dim"
         />
         <button type="submit" disabled={!canEdit || pending || !text.trim()} className="inline-flex h-9 shrink-0 items-center gap-1.5 bg-primary px-3 text-[13px] font-medium text-primary-foreground transition-colors hover:bg-primary/85 disabled:opacity-40" aria-label="Send">
@@ -171,10 +188,10 @@ export function HireChat({ entries, state, canEdit, ownerFirstName }: { entries:
       </div>
 
       <div className="max-h-[62vh] min-h-[320px] flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite">
-        {entries.length === 0 && state.kind === "start" && (
+        {shown.length === 0 && state.kind === "start" && (
           <Bubble e={{ role: "buna", step: "JOB", text: `Hi ${ownerFirstName}, I'm Buna, your new marketing employee. Tell me what you want, in your own words. I'll ask why it matters, we'll agree how to measure it, and I'll check where you are today before I write a plan.` }} />
         )}
-        {entries.map((e, i) => (
+        {shown.map((e, i) => (
           <Bubble key={i} e={e} />
         ))}
         {pending && (
@@ -251,7 +268,11 @@ export function HireChat({ entries, state, canEdit, ownerFirstName }: { entries:
               <span className="label-mono">Step 5 · The plan</span>
               {state.approvalId && <span className="font-mono text-[10px] uppercase tracking-wider text-crema">waiting for your OK</span>}
             </div>
-            {state.planSummary ? (
+            {state.working && !state.planSummary ? (
+              <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
+                <Loader2 className="size-3.5 animate-spin" aria-hidden /> Writing the plan and checking it against your menu, budget and the calendar…
+              </p>
+            ) : state.planSummary ? (
               <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap border border-line bg-background p-3 font-mono text-[12px] leading-relaxed text-muted-foreground">{state.planSummary}</pre>
             ) : (
               <p className="text-[13px] text-muted-foreground">The Manager is writing the plan and checking it against your menu, budget and the calendar.</p>
@@ -267,7 +288,7 @@ export function HireChat({ entries, state, canEdit, ownerFirstName }: { entries:
               </div>
             )}
             {canEdit && state.approvalId && changing && composer("What should the plan do differently?", (t) => hireChangePlan(state.approvalId!, t), ["Post more on Telegram and less on Instagram.", "No offers on Fridays."])}
-            {canEdit && !state.approvalId && (
+            {canEdit && !state.approvalId && !state.working && (
               <button type="button" disabled={pending} onClick={() => run(hireWritePlan)} className={btnSecondary}>
                 {pending ? "Writing the plan…" : "Write the plan now"}
               </button>
