@@ -97,6 +97,11 @@ npm run dev
 | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | [TikTok for Developers](https://developers.tiktok.com): Login Kit + Content Posting API (Upload), scopes `user.info.basic,video.upload`. Redirect URI: `<APP_URL>/api/connect/tiktok/callback`. Verify the URL prefix `<APP_URL>/api/images/`. |
 | `DEV_ALERT_CHAT_ID` | Your Telegram user id (send `/whoami` to the bot). Developer alerts go here. |
 | `DEMO_OWNER_EMAILS` | Emails that sign in as the demo café's owner. |
+| `TOKEN_ENCRYPTION_KEY_VERSION`, `TOKEN_ENCRYPTION_PREVIOUS_KEYS` | Optional: key rotation (Deploy step 7). Defaults to version 1. |
+| `BUNA_DAILY_TOKEN_BUDGET` | Optional: model tokens per café per day before AI work waits for tomorrow (default 400,000). |
+| `LOG_LEVEL` | Optional: `debug`, `info` (default), `warn` or `error` for the structured logs. |
+
+The server checks these when it starts (`src/instrumentation.ts`): in production it refuses to start with a missing or malformed value and names each one.
 
 ### Running locally without Neon
 
@@ -108,15 +113,16 @@ Telegram needs an https webhook. Locally, use a tunnel (e.g. `cloudflared tunnel
 
 ```bash
 npm test                         # Vitest: never-happen errors, the goal loop end to end, units (needs TEST_DATABASE_URL)
-npm run test:integration         # concurrency and idempotency on a real Postgres (embedded locally, a service in CI)
-npm run eval                     # 40 eval cases with the scripted model (every code check)
+npm run test:integration         # the eight concurrency and failure proofs on a real Postgres (embedded locally, a service in CI)
+npm run check:bundle             # after a build: no server secret in the browser bundle
+npm run eval                     # 41 eval cases with the scripted model (every code check)
 npm run eval -- --live           # with Gemini: code checks + the rubric judge
 npm run sim                      # 8 scenarios, four simulated weeks each
 npm run sim -- --scenario instagram-drop --verbose
 npm run sim -- --live            # the scenarios with Gemini
 ```
 
-The **scripted model** (`src/lib/ai/scripted.ts`) is a deterministic stand-in for Gemini so CI runs without a key. It reads the same prompts and must pass the same validator and checks; live-model quality is measured with `--live`. CI (`.github/workflows/ci.yml`) runs typecheck, lint, tests and the build on every push, and the evals and simulator on every pull request that touches prompts or agent code (plus the live evals when the `GEMINI_API_KEY` secret is set). Results are stored per prompt version and shown on the **Quality** screen.
+The **scripted model** (`src/lib/ai/scripted.ts`) is a deterministic stand-in for Gemini so CI runs without a key. It reads the same prompts and must pass the same validator and checks; live-model quality is measured with `--live`. CI (`.github/workflows/ci.yml`) runs typecheck, lint, tests, the build and the bundle scan, and the integration suite (after checking the migrations match the schema) on every pull request and on pushes to `dev` and `main`, and the evals and simulator on every pull request that touches prompts or agent code (plus the live evals when the `GEMINI_API_KEY` secret is set). Results are stored per prompt version and shown on the **Quality** screen.
 
 ## Deploy (Vercel)
 
@@ -125,7 +131,13 @@ The **scripted model** (`src/lib/ai/scripted.ts`) is a deterministic stand-in fo
 3. `APP_URL=https://<your-app>.vercel.app npm run telegram:setup` sets the webhook (with the secret token) and the bot's commands.
 4. cron-job.org: a job every 5 minutes, `GET https://<your-app>.vercel.app/api/tick`, header `Authorization: Bearer <TICK_SECRET>`, timeout 60 s.
 5. Add the production redirect URIs to Google, Meta and TikTok, and verify the TikTok URL prefix.
-6. To fill the demo café with a simulated month: `npm run demo:month`. It resets the local demo café to its seed, then plays the steady scenario into it with real rendered images (labelled as simulated in the video). It refuses a non-local database unless you pass `--yes`.
+6. Point an uptime monitor at `GET /api/health` (public status; add `Authorization: Bearer <TICK_SECRET>` for the checks, job metrics and SLOs). Set `DEV_ALERT_CHAT_ID` to get developer alerts on Telegram.
+7. Rotating the token encryption key: set the new `TOKEN_ENCRYPTION_KEY` and `TOKEN_ENCRYPTION_KEY_VERSION`, move the old key to `TOKEN_ENCRYPTION_PREVIOUS_KEYS` (`1:<base64>`), then `npm run tokens:rotate`.
+8. To fill the demo café with a simulated month: `npm run demo:month`. It resets the local demo café to its seed, then plays the steady scenario into it with real rendered images (labelled as simulated in the video). It refuses a non-local database unless you pass `--yes`.
+
+## Branches
+
+One branch per topic, each built on the one before. Open the pull requests into `dev` in this order: `feat/design-system`, `feat/landing-redesign`, `feat/hiring-flow-ui`, `feat/dashboard-redesign`, `fix/idempotency`, `fix/money-and-time`, `feat/security-hardening`, `fix/llm-safety`, `fix/outside-apis`, `feat/observability`, `fix/data-privacy`, `fix/deterministic-sampling`, `docs/hardening-audit`. Make `test` and `integration` required checks for `dev` and `main`.
 
 ## Privacy
 

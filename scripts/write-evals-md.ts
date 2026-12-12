@@ -1,6 +1,7 @@
 /**
  * Writes docs/EVALS.md from the latest outputs in .eval-output/ (evals.json, sim.json, tests.json).
- *   npm run eval && npm run sim && npx vitest run --reporter=json --outputFile=.eval-output/tests.json && npx tsx scripts/write-evals-md.ts
+ *   npm run eval && npm run sim && npx vitest run --reporter=json --outputFile=.eval-output/tests.json \
+ *     && npm run test:integration -- --reporter=json --outputFile=.eval-output/integration.json && npx tsx scripts/write-evals-md.ts
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
@@ -14,18 +15,19 @@ const scripted = read<EvalOut>(".eval-output/evals.json");
 const live = read<EvalOut>(".eval-output/evals-live.json");
 const sim = read<SimOut>(".eval-output/sim.json");
 const tests = read<TestOut>(".eval-output/tests.json");
+const integration = read<TestOut>(".eval-output/integration.json");
 const day = (iso: string) => iso.slice(0, 10);
 const yes = (b: boolean) => (b ? "✅" : "❌");
 
 const lines: string[] = [
   "# Evals",
   "",
-  "How Buna is tested, and the latest results. Regenerate with `npx tsx scripts/write-evals-md.ts` after `npm test`, `npm run eval` and `npm run sim` (see the README).",
+  "How Buna is tested, and the latest results. Regenerate with `npx tsx scripts/write-evals-md.ts` after `npm test`, `npm run test:integration`, `npm run eval` and `npm run sim` (see the header of that script).",
   "",
   "Three layers, as in DESIGN.md \"Evaluation\":",
   "",
-  "1. **Tests (Vitest):** the five errors that must never happen each have a code check and a test, plus the goal loop end to end and unit tests (validator, gate, forecast, offers, calendar, guards).",
-  "2. **The eval suite:** 40 fixed cases across three demo businesses (a café, a juice bar, an Amharic-speaking restaurant), one set per agent. Code checks always; a rubric judge (a separate Gemini call, 1 to 5) in live mode.",
+  "1. **Tests (Vitest):** the five errors that must never happen each have a code check and a test, plus the goal loop end to end, unit tests, and the hardening suites (security, LLM safety, outside APIs, observability, privacy). The **integration suite** runs the concurrency and failure proofs on a real Postgres (docs/ENGINEERING.md).",
+  `2. **The eval suite:** ${scripted?.rows.length ?? 41} fixed cases across three demo businesses (a café, a juice bar, an Amharic-speaking restaurant), one set per agent. Code checks always; a rubric judge (a separate Gemini call, 1 to 5) in live mode.`,
   "3. **The café simulator:** 8 scenarios of four simulated weeks each, with something going wrong in each, run on the real runtime.",
   "",
   "The **scripted model** is a deterministic stand-in for Gemini so all three run in CI without a key; it has to pass the same validator and checks. Live-model quality is the `--live` run.",
@@ -40,6 +42,12 @@ if (tests) {
     for (const a of never) lines.push(`| ${a.ancestorTitles[0].replace(/^\d\. /, "")} | ${a.title} | ${a.status === "passed" ? "✅" : "❌"} |`);
     lines.push("");
   }
+}
+
+if (integration) {
+  lines.push("## Integration suite (real Postgres)", "", `**${integration.numPassedTests} of ${integration.numTotalTests} passed**${integration.numFailedTests ? ` (${integration.numFailedTests} failed)` : ""}. Real connection pool, so the races in these tests are real.`, "", "| Suite | Test | Result |", "| --- | --- | --- |");
+  for (const a of integration.testResults.flatMap((f) => f.assertionResults)) lines.push(`| ${a.ancestorTitles.join(" › ")} | ${a.title} | ${a.status === "passed" ? "✅" : "❌"} |`);
+  lines.push("");
 }
 
 for (const [label, ev] of [["Eval suite: scripted model", scripted], ["Eval suite: live (Gemini)", live]] as const) {
