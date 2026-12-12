@@ -239,6 +239,39 @@ describe("Approvals", () => {
   });
 });
 
+describe("Approvals racing a replan", () => {
+  it("an approved action either runs with its approval standing, or never runs; never both", async () => {
+    const outcomes: string[] = [];
+    for (let round = 0; round < 8; round++) {
+      await resetDb();
+      const b = await makeCafe({ clockOffsetMinutes: clockAt(addisDate(2027, 1, 4, 9)) });
+      const g = await goalFor(b);
+      const plan = { hypothesis: "h", workstreams: ["w"], campaigns: [], tasks: [{ id: "t1", agent: "manager" as const, capability: "create_offer", workstream: "w", inputs: {}, dependsOn: [], due: "2027-01-05T09:00", check: null }], checkpoints: [] };
+      const v1 = await savePlanVersion({ goal: g, plan: plan as never, status: "PENDING_APPROVAL", trigger: "FIRST", reason: "first", attempt: 1, agentRunId: null });
+      await activatePlan(v1.id);
+      const task = await db.planTask.findFirstOrThrow({ where: { planId: v1.id } });
+      const queued = await gate({ business: b, capability: "create_offer", actor: "manager", input: await offerInput(b, g.id), idempotencyKey: `offer-race-${round}`, goalId: g.id, planTaskId: task.id });
+      await decideApproval(queued.approvalId!, "approve", { telegramUserId: "1001" });
+      const v2 = await savePlanVersion({ goal: g, plan: plan as never, status: "PENDING_APPROVAL", trigger: "CHECKPOINT", reason: "behind", attempt: 1, agentRunId: null });
+      // The approved action and the new plan's activation, at the same moment.
+      await Promise.allSettled([executeApproval(queued.approvalId!), activatePlan(v2.id)]);
+      const ap = await db.approval.findUniqueOrThrow({ where: { id: queued.approvalId! } });
+      const executed = await db.actionLog.count({ where: { approvalId: ap.id, decision: "EXECUTED" } });
+      const campaigns = await db.campaign.count({ where: { goalId: g.id } });
+      if (executed) {
+        expect(ap.status).toBe("APPROVED");
+        expect(ap.executedAt).not.toBeNull();
+        expect(campaigns).toBe(1);
+      } else {
+        expect(ap.status).toBe("SUPERSEDED");
+        expect(campaigns).toBe(0);
+      }
+      outcomes.push(executed ? "ran" : "superseded");
+    }
+    expect(outcomes).toHaveLength(8);
+  });
+});
+
 describe("Plans", () => {
   it("two replans at once: one version is written, the other is dropped", async () => {
     const b = await makeCafe();

@@ -156,7 +156,8 @@ export async function writePlan(business: Business, goal: Goal, trigger: string,
 async function writePlanInner(business: Business, goal: Goal, trigger: string, opts: { reason?: string }): Promise<PlanOutcome> {
   const latestVersion = (await db.plan.findFirst({ where: { goalId: goal.id }, orderBy: { version: "desc" }, select: { version: true } }))?.version ?? 0;
   const previousRow = await db.plan.findFirst({ where: { goalId: goal.id, status: "ACTIVE" }, orderBy: { version: "desc" } });
-  const previous = (previousRow?.data as unknown as Plan) ?? null;
+  // Stored JSON is checked like any other input: a row that isn't a valid plan counts as no plan.
+  const previous: Plan | null = planSchema.safeParse(previousRow?.data).data ?? null;
   let errors: string[] = [];
   let last: { plan: unknown; runId: string } | null = null;
 
