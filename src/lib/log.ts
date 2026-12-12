@@ -25,7 +25,8 @@ export function setLogSink(s: Sink | null): void {
   sink = s ?? defaultSink;
 }
 
-const SECRET_KEY = /token|secret|password|authorization|cookie|api[-_]?key|accessTokenEnc|refreshTokenEnc/i;
+/** Keys that name a credential: "token", "accessToken", "bot_token", "apiKey", "TokenEnc"… but not "inputTokens" (a count). */
+const SECRET_KEY = /(^|[_-]|[a-z])(token|tokenenc)$|^token|secret|password|passwd|authorization|cookie|api[-_]?key|private[-_]?key/i;
 
 function clean(value: unknown, depth = 0): unknown {
   if (value instanceof Error) {
@@ -42,7 +43,12 @@ function clean(value: unknown, depth = 0): unknown {
   return value;
 }
 
+const ORDER: Record<Level, number> = { debug: 10, info: 20, warn: 30, error: 40 };
+/** LOG_LEVEL sets the minimum level (default info; the simulator and evals use warn). */
+const enabled = (level: Level) => ORDER[level] >= (ORDER[(process.env.LOG_LEVEL as Level) ?? "info"] ?? ORDER.info);
+
 function write(level: Level, event: string, fields: Record<string, unknown> = {}): void {
+  if (!enabled(level)) return;
   const ctx = currentContext();
   const correlation = ctx
     ? Object.fromEntries(
@@ -58,7 +64,7 @@ function write(level: Level, event: string, fields: Record<string, unknown> = {}
 }
 
 export const log = {
-  debug: (event: string, fields?: Record<string, unknown>) => (process.env.LOG_LEVEL === "debug" ? write("debug", event, fields) : undefined),
+  debug: (event: string, fields?: Record<string, unknown>) => write("debug", event, fields),
   info: (event: string, fields?: Record<string, unknown>) => write("info", event, fields),
   warn: (event: string, fields?: Record<string, unknown>) => write("warn", event, fields),
   error: (event: string, fields?: Record<string, unknown>) => write("error", event, fields),

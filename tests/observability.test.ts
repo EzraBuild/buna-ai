@@ -20,18 +20,22 @@ const { GET: health } = await import("@/app/api/health/route");
 let lines: LogLine[] = [];
 beforeEach(() => {
   lines = [];
+  process.env.LOG_LEVEL = "info";
   setLogSink((l) => lines.push(l));
 });
-afterEach(() => setLogSink(null));
+afterEach(() => {
+  process.env.LOG_LEVEL = "warn";
+  setLogSink(null);
+});
 
 describe("Structured logs", () => {
   it("are JSON lines with the correlation ids of the request or job, and never print secrets", async () => {
     await runWithContext({ requestId: "req-1", jobId: "job-1", jobType: "manager.plan", businessId: "biz-1" }, async () => {
       annotateContext({ goalId: "goal-1", planVersion: 3 });
-      log.info("plan.saved", { tasks: 12, accessToken: "EAAB-secret", nested: { authorization: "Bearer x" } });
+      log.info("plan.saved", { tasks: 12, accessToken: "EAAB-secret", nested: { authorization: "Bearer x" }, bot_token: "123:abc", inputTokens: 900 });
       log.error("plan.failed", { error: new Error("boom") });
     });
-    expect(lines[0]).toMatchObject({ level: "info", event: "plan.saved", requestId: "req-1", jobId: "job-1", jobType: "manager.plan", businessId: "biz-1", goalId: "goal-1", planVersion: 3, tasks: 12, accessToken: "[redacted]", nested: { authorization: "[redacted]" } });
+    expect(lines[0]).toMatchObject({ level: "info", event: "plan.saved", requestId: "req-1", jobId: "job-1", jobType: "manager.plan", businessId: "biz-1", goalId: "goal-1", planVersion: 3, tasks: 12, accessToken: "[redacted]", nested: { authorization: "[redacted]" }, bot_token: "[redacted]", inputTokens: 900 });
     expect(JSON.stringify(lines)).not.toContain("EAAB-secret");
     expect(lines[1].error).toMatchObject({ name: "Error", message: "boom" });
     expect(typeof lines[0].ts).toBe("string");

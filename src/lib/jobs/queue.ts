@@ -96,8 +96,15 @@ export async function claimById(id: string, workerId: string, now: Date = new Da
 
 /** How long this claim has run (from its lockedAt). */
 const ranFor = (job: Job, now: Date = new Date()) => (job.lockedAt ? clampMs(now.getTime() - new Date(job.lockedAt).getTime()) : null);
-/** How long it waited past runAt before this claim. */
-export const waitedFor = (job: Job) => (job.lockedAt ? clampMs(new Date(job.lockedAt).getTime() - new Date(job.runAt).getTime()) : null);
+/**
+ * How long it waited past runAt before this claim. Unknown (null) beyond a day: a café's demo clock
+ * puts runAt far from real time, and that isn't queueing.
+ */
+export const waitedFor = (job: Job) => {
+  if (!job.lockedAt) return null;
+  const ms = new Date(job.lockedAt).getTime() - new Date(job.runAt).getTime();
+  return ms > 24 * 3_600_000 ? null : clampMs(ms);
+};
 /** Timings fit an int column: a café's demo clock can put runAt months away from real time. */
 const clampMs = (ms: number) => Math.min(2_147_483_647, Math.max(0, Math.round(ms)));
 

@@ -19,6 +19,7 @@ const arg = (name: string) => {
 if (!arg("main-db") && process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 if (/localhost:5\d{4}/.test(process.env.DATABASE_URL ?? "") && !process.env.CI) process.env.DATABASE_POOL_MAX ||= "1";
 process.env.DEV_ALERT_CHAT_ID = "";
+process.env.LOG_LEVEL ||= "warn"; // the runtime's structured logs: only warnings and errors here
 if (process.argv.includes("--render")) process.env.BUNA_SKIP_RENDER = "0"; // the demo month renders real images
 process.env.BUNA_SKIP_RENDER ??= "1"; // rendering is tested on its own; the sim measures the runtime
 process.env.RATING_DELAY_MINUTES = "0";

@@ -16,6 +16,7 @@ process.env.TICK_SECRET = "test-tick-secret";
 process.env.DEV_ALERT_CHAT_ID = "";
 process.env.RATING_DELAY_MINUTES = "0";
 process.env.GEMINI_API_KEY = "";
+process.env.LOG_LEVEL = "warn"; // tests that check logs capture them at info
 
 const { setTelegramTransport, RecordingTransport } = await import("@/lib/telegram/api");
 setTelegramTransport(new RecordingTransport());

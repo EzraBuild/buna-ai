@@ -25,6 +25,7 @@ if (live && !process.env.GEMINI_API_KEY) {
   process.exit(2);
 }
 
+process.env.LOG_LEVEL ||= "warn"; // the runtime's structured logs: only warnings and errors here
 const { db } = await import("../src/lib/db");
 const { setModelOverride, isModelOverridden, fixModelSettings, EVAL_SETTINGS } = await import("../src/lib/ai/run");
 const { scriptedModel } = await import("../src/lib/ai/scripted");
