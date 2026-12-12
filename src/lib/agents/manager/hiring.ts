@@ -1,3 +1,4 @@
+import { toCents } from "@/lib/money";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import type { Business, Goal, Member } from "@/generated/prisma/client";
@@ -30,7 +31,7 @@ const hiringTurnSchema = z.object({
   window: offerWindowSchema.nullable().describe("When the counted visits happen: weekdays 0-6 (0 Sunday) and 24h hours. Ethiopian clock: '8 ሰዓት' is 14:00, '11 ሰዓት' is 17:00"),
   target: z.number().int().nullable().describe("Proposed or owner-requested number of extra customers"),
   deadline: z.string().nullable().describe("YYYY-MM-DD"),
-  budgetBirr: z.number().nullable().describe("Discount budget in birr"),
+  budgetBirr: z.number().int().nonnegative().nullable().describe("Discount budget in whole birr"),
   dailyCustomersEstimate: z.number().nullable().describe("Owner's rough number of customers in that window on a typical day today"),
   ownerAgrees: z.boolean().describe("True if the owner accepts what you proposed"),
 });
@@ -118,7 +119,7 @@ export function cleanMeasure(business: Business, t: { target?: number | null; de
   let target = prior.target ?? 100;
   if (t.target && Number.isInteger(t.target) && t.target > 0 && t.target <= 5000) target = t.target;
   let budgetCents = prior.budgetCents ?? 300_000;
-  if (t.budgetBirr && t.budgetBirr > 0 && t.budgetBirr <= 200_000) budgetCents = Math.round(t.budgetBirr * 100);
+  if (t.budgetBirr && t.budgetBirr > 0 && t.budgetBirr <= 200_000) budgetCents = toCents(t.budgetBirr);
   return { target, deadline, budgetCents };
 }
 

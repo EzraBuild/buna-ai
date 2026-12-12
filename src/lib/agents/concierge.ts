@@ -1,3 +1,4 @@
+import { toCents } from "@/lib/money";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import type { Business, Conversation, Customer } from "@/generated/prisma/client";
@@ -114,7 +115,7 @@ export function checkAnswer(answer: string, ctx: { menuPricesCents: number[]; of
   for (const o of ctx.offers) {
     if (!o.offerText) continue;
     text = text.split(o.offerText).join(" ");
-    for (const n of o.offerText.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*birr/g)) allowed.push(Math.round(Number(n[1].replace(/,/g, "")) * 100));
+    for (const n of o.offerText.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*birr/g)) allowed.push(toCents(Number(n[1].replace(/,/g, ""))));
   }
   const problems = checkCaption(text, { allowedCents: allowed, offer: null }).errors;
   for (const t of timesInText(answer)) if (!ctx.times.has(t)) problems.push(`The answer states a time (${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}) that isn't in the café's data.`);
