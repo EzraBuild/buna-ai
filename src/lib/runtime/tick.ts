@@ -53,5 +53,11 @@ export async function runTick(opts: { maxMs?: number; workerId?: string } = {}):
     errors.push(`outbox: ${e instanceof Error ? e.message : String(e)}`);
     return { sent: 0, failed: 0, uncertain: 0 };
   });
-  return { recovered: stuck.length, businesses: businesses.length, scheduled, jobs, outbox, errors, ms: Date.now() - started };
+  // Reliability: webhook error spikes every tick, the SLOs once an hour.
+  await import("@/lib/metrics")
+    .then((m) => m.checkReliability())
+    .catch((e) => errors.push(`reliability: ${e instanceof Error ? e.message : String(e)}`));
+  const summary = { recovered: stuck.length, businesses: businesses.length, scheduled, jobs, outbox, errors, ms: Date.now() - started };
+  await db.heartbeat.upsert({ where: { name: "tick" }, create: { name: "tick", at: new Date(), data: summary }, update: { at: new Date(), data: summary } }).catch(() => {});
+  return summary;
 }
