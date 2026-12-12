@@ -46,6 +46,10 @@ Reply in the owner's language (CONTEXT_JSON.language). Never invent numbers, pri
 async function classify(business: Business, text: string) {
   const [menu, rules] = await Promise.all([menuContext(business.id), rulesAndNotes(business.id)]);
   const goal = await db.goal.findFirst({ where: { businessId: business.id, status: { in: ["ACTIVE", "PLANNING", "REVIEW"] } }, orderBy: { createdAt: "desc" } });
+  // Fresh numbers, not the Analyst's last cached forecast: a code redeemed a minute ago counts.
+  const { computeForecast } = await import("@/lib/analytics/metrics");
+  const fresh = goal?.status === "ACTIVE" ? await computeForecast(business, goal) : null;
+  const forecast = fresh ? { progress: fresh.progress, probability: fresh.probability, expectedAtDeadline: fresh.expectedAtDeadline, status: fresh.status } : goal?.lastForecast;
   const { output } = await runAgent({
     agent: "manager",
     purpose: "owner_message",
@@ -60,7 +64,7 @@ async function classify(business: Business, text: string) {
         cafe: business.name,
         today: todayContext(business),
         goal: goal
-          ? { job: goal.jobText, measure: goal.measureText, status: goal.status, forecast: goal.lastForecast, deadline: goal.deadline?.toISOString().slice(0, 10) }
+          ? { job: goal.jobText, measure: goal.measureText, status: goal.status, forecast, deadline: goal.deadline?.toISOString().slice(0, 10) }
           : null,
         menu: menu.map((m) => ({ name: m.name, available: m.available })),
         rules: rules.rules,

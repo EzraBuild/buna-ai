@@ -54,10 +54,18 @@ function ChatPanel({ chat, customerId }: { chat: SandboxChat; customerId?: numbe
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
-  const end = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  // Stay on the newest message, also when images load and push the list down, unless the
+  // reader has scrolled up to look at something older.
+  const pinned = useRef(true);
+  const toBottom = () => {
+    const el = box.current;
+    if (el && pinned.current) el.scrollTop = el.scrollHeight;
+  };
 
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
+    pinned.current = true;
+    toBottom();
   }, [chat.messages.length]);
 
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>) =>
@@ -81,7 +89,15 @@ function ChatPanel({ chat, customerId }: { chat: SandboxChat; customerId?: numbe
         <span className="shrink-0 border border-line-strong px-1.5 text-[11px] leading-5 text-muted-foreground">{chat.as}</span>
       </header>
 
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto bg-background px-3 py-3" aria-live="polite">
+      <div
+        ref={box}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        }}
+        className="min-h-0 flex-1 space-y-2 overflow-y-auto bg-background px-3 py-3"
+        aria-live="polite"
+      >
         {chat.messages.length === 0 && <p className="mt-12 text-center text-[13px] text-muted-foreground">{chat.channel ? "No posts yet" : "No messages yet"}</p>}
         {chat.messages.map((m) => {
           const fromBot = m.direction === "out";
@@ -90,7 +106,7 @@ function ChatPanel({ chat, customerId }: { chat: SandboxChat; customerId?: numbe
               <div className={cn("max-w-[90%] rounded-[16px] px-3 pb-1.5 pt-2 text-[13px] leading-snug", fromBot ? "rounded-bl-[4px] border border-line bg-card text-foreground" : "rounded-br-[4px] bg-foreground text-background")}>
                 {(m.photoUrl || m.photoData) && (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={m.photoUrl ?? `data:image/png;base64,${m.photoData}`} alt="Image sent by the bot" className="mb-1.5 w-full rounded-[10px]" loading="lazy" />
+                  <img src={m.photoUrl ?? `data:image/png;base64,${m.photoData}`} alt="Image sent by the bot" className="mb-1.5 w-full rounded-[10px]" onLoad={toBottom} />
                 )}
                 <span className="whitespace-pre-wrap break-words" lang={/[ሀ-፿]/.test(m.text) ? "am" : undefined}>
                   {m.text}
@@ -127,7 +143,6 @@ function ChatPanel({ chat, customerId }: { chat: SandboxChat; customerId?: numbe
             </div>
           );
         })}
-        <div ref={end} />
       </div>
 
       {error && <p className="shrink-0 border-t border-line bg-bad/[0.07] px-3 py-1.5 text-[12px] text-bad">{error}</p>}

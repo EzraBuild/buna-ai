@@ -17,7 +17,7 @@ function Group({ posts, canEdit, names }: { posts: Post[]; canEdit: boolean; nam
   const sorted = [...posts].sort((a, b) => order.indexOf(a.platform) - order.indexOf(b.platform));
   return (
     <Card
-      className={posts.length >= 3 ? "xl:col-span-2" : undefined}
+      className={posts.length >= 2 ? "h-full md:col-span-2" : "h-full"}
       title={
         <span className="flex flex-wrap items-center gap-2">
           <span>{dayTimeLabel(first.scheduledAt)}, {shortDate(first.scheduledAt)}</span>
@@ -37,7 +37,7 @@ function Group({ posts, canEdit, names }: { posts: Post[]; canEdit: boolean; nam
         )
       }
     >
-      <div className={`grid items-start gap-4 sm:grid-cols-2 ${posts.length >= 3 ? "xl:grid-cols-4" : ""}`}>
+      <div className={`grid items-start gap-4 ${posts.length >= 2 ? "sm:grid-cols-2" : ""} ${posts.length >= 3 ? "2xl:grid-cols-4" : ""}`}>
         {sorted.map((p) => {
           const brief = p.filmingBrief as { hook: string; shots: { shot: string; seconds: number }[]; codeWord: string | null } | null;
           return (
@@ -72,7 +72,9 @@ function Group({ posts, canEdit, names }: { posts: Post[]; canEdit: boolean; nam
           );
         })}
       </div>
-      <p className="mt-3 text-[11px] text-muted-foreground">Written by {first.promptVersion ?? "you"}. Prices and the offer were filled in by code from the menu and the approved offer.</p>
+      <p className="mt-3 text-[11px] text-muted-foreground" title="Prices and the offer were filled in by code from the menu and the approved offer.">
+        Written by {first.promptVersion ?? "you"} · prices filled in by code
+      </p>
     </Card>
   );
 }
@@ -109,14 +111,14 @@ export default async function Studio() {
         </Empty>
       )}
       {upcoming.length > 0 && <h2 className="label-mono">Upcoming · {upcoming.length}</h2>}
-      <div className="grid items-start gap-5 xl:grid-cols-2">
+      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
       {upcoming.map((g) => (
         <Group key={g[0].groupId} posts={g} canEdit={canEdit} names={names} />
       ))}
       </div>
-      {done.length > 0 && <h2 className="label-mono pt-2">Recent · {done.length > 20 ? "latest 20" : done.length}</h2>}
-      <div className="grid items-start gap-5 xl:grid-cols-2">
-      {done.slice(0, 20).map((g) => (
+      {done.length > 0 && <h2 className="label-mono pt-2">Recent · {done.length > 12 ? "latest 12" : done.length}</h2>}
+      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+      {done.slice(0, 12).map((g) => (
         <Group key={g[0].groupId} posts={g} canEdit={canEdit} names={names} />
       ))}
       </div>
