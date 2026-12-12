@@ -18,6 +18,7 @@ export const TENANT_MODELS = new Set([
   "BoardItem", "Learning", "Campaign", "Post", "PostKit", "OfferLink", "Code", "Redemption", "Customer", "ChatContext",
   "Conversation", "Message", "Booking", "Event", "Rsvp", "LoyaltyCard", "Stamp", "Feedback", "Arm", "Competitor",
   "CompetitorNote", "DailyStat", "ActionLog", "MenuImport",
+  "LlmUsage",
 ]);
 
 /** Models with a nullable businessId that are shared or operational (see above). */

@@ -27,6 +27,7 @@ const schema = z.object({
   DATABASE_URL: optional,
   GEMINI_API_KEY: optional,
   GEMINI_MODEL: optional,
+  BUNA_DAILY_TOKEN_BUDGET: optional,
   GEMINI_FALLBACK_MODEL: optional,
   TELEGRAM_BOT_TOKEN: optional,
   TELEGRAM_BOT_USERNAME: optional,
@@ -97,6 +98,7 @@ export function envProblems(source: Record<string, string | undefined> = process
   if (e.TOKEN_ENCRYPTION_KEY && Buffer.from(e.TOKEN_ENCRYPTION_KEY, "base64").length !== 32) problems.push("TOKEN_ENCRYPTION_KEY must be 32 bytes, base64-encoded.");
   if ((e.META_APP_ID || e.TIKTOK_CLIENT_KEY) && !e.TOKEN_ENCRYPTION_KEY) problems.push("TOKEN_ENCRYPTION_KEY is required to store Meta or TikTok tokens.");
   if (e.TOKEN_ENCRYPTION_KEY_VERSION && !/^[1-9]\d*$/.test(e.TOKEN_ENCRYPTION_KEY_VERSION)) problems.push("TOKEN_ENCRYPTION_KEY_VERSION must be a whole number from 1.");
+  if (e.BUNA_DAILY_TOKEN_BUDGET && !/^[1-9]\d*$/.test(e.BUNA_DAILY_TOKEN_BUDGET)) problems.push("BUNA_DAILY_TOKEN_BUDGET must be a whole number of tokens.");
   both("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET");
   both("META_APP_ID", "META_APP_SECRET");
   both("TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET");

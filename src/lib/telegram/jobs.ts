@@ -215,5 +215,16 @@ export const jobCustomerMessage: JobHandler = async (payload) => {
   }
 
   const { concierge } = await import("@/lib/agents/concierge");
-  return concierge(business, customer, conv, text);
+  try {
+    return await concierge(business, customer, conv, text);
+  } catch (e) {
+    if (!(e instanceof PermanentError)) throw e; // a timeout or a busy model: the job waits and retries
+    // The model couldn't give a valid answer (twice): the owner answers instead, so the customer
+    // isn't left waiting, and the developer is told.
+    const { alertDeveloper } = await import("@/lib/alerts");
+    const { gate } = await import("@/lib/runtime/policy");
+    await alertDeveloper({ kind: "model_output", severity: "warning", businessId: business.id, message: e.message, dedupeKey: `model-output:concierge:${business.id}:${new Date().toISOString().slice(0, 13)}` });
+    await gate({ business, capability: "handoff", actor: "concierge", input: { conversationId: conv.id, reason: "Buna couldn't answer this one" }, idempotencyKey: `handoff:failed:${conv.id}:${String(payload.messageId ?? text.slice(0, 40))}`, origin: "customer" });
+    return { handedOff: conv.id, error: e.message };
+  }
 };
