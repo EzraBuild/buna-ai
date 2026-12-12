@@ -8,7 +8,7 @@ Every feature in the design is built: all 8 build steps and every Core, Growth a
 
 ## Requirements audit
 
-One row per requirement in CLAUDE.md and per buildable section of DESIGN.md. "Blocked" means it waits on a key, an account or a go-ahead listed under "Not done yet".
+One row per requirement in the assignment brief and per buildable section of DESIGN.md. "Blocked" means it waits on a key, an account or a go-ahead listed under "Not done yet".
 
 | Requirement | Status | Evidence |
 | --- | --- | --- |
@@ -25,8 +25,8 @@ One row per requirement in CLAUDE.md and per buildable section of DESIGN.md. "Bl
 | Typecheck, lint, tests, evals, simulator, build pass | Done | 145 of 145 tests, 18 of 18 integration tests on a real Postgres, 41 of 41 evals with all launch gates, 8 of 8 scenarios, `next build`, the bundle scan (`docs/EVALS.md`) |
 | Source on GitHub with the README | Blocked | README done; needs a GitHub repo and the go-ahead to push |
 | Live demo on Vercel with a seeded café | Blocked | Seed and `npm run demo:month` ready; needs keys and the go-ahead to deploy |
-| Video, 10–12 minutes | Partial | Script and shot list in `docs/VIDEO.md`; Ezra records it |
-| DESIGN.md, EVALS.md, STATUS.md, VIDEO.md, SUBMISSION_EMAIL.md | Done | `docs/` (the email's links wait for the deploy) |
+| Video, 10–12 minutes | Partial | Script and shot list ready; Ezra records it |
+| DESIGN.md, ENGINEERING.md, EVALS.md, STATUS.md | Done | `docs/` |
 | How Buna works: the goal loop | Done | Hiring flow (`docs/screenshots/after/hire-*`), `sim/scenarios.ts` |
 | The agent team | Done | `src/lib/agents`; Agents screen |
 | Plans, progress and replanning | Done | `src/lib/runtime`, `src/lib/agents/analyst.ts`; `tests/goal-loop.test.ts`; simulator |
@@ -134,7 +134,7 @@ One row per item in the hardening brief (12 December). Each is explained in `doc
 | Live-model evals | Needs `GEMINI_API_KEY`. The scripted-model evals and all tests pass. | `npm run eval -- --live`, then paste the table into `docs/EVALS.md`. |
 | Facebook, Instagram, TikTok on real accounts | Needs the Meta and TikTok apps and test accounts. Code paths are built and simulated; kits are the fallback. | Connect in Setup → Platforms; verify the TikTok URL prefix. |
 | Judge calibration (kappa ≥ 0.6) | Needs 100 posts labelled by a café owner and Ezra, as the design plans before the pilot. | Label posts, run `kappa()` (`evals/judge.ts`). |
-| The video | Recorded by Ezra. | `docs/VIDEO.md` has the script, shot list and checklist. |
+| The video | Recorded by Ezra. | Record it and add the link to the README. |
 | Push and pull requests into `dev` | Every topic is committed locally on its own branch; nothing is pushed (no remote yet, and pushing needs Ezra's go-ahead). | Add the GitHub remote, push, and open one PR per branch into `dev` in order (README "Branches"). |
 | Required checks | Making `test` and `integration` required for `dev` and `main` is a GitHub branch-protection setting. | Settings → Branches → protect `dev` and `main`, require both checks. |
 
