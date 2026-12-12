@@ -159,7 +159,7 @@ describe("Outbox", () => {
 
 describe("Codes", () => {
   it("two staff redeeming the same code at once: exactly one succeeds", async () => {
-    const b = await makeCafe();
+    const b = await makeCafe({ clockOffsetMinutes: clockAt(addisDate(2027, 1, 4, 15)) });
     const g = await goalFor(b);
     const { campaign } = await activeCampaign(b, g.id);
     const now = addisDate(2027, 1, 5, 10);
@@ -177,7 +177,7 @@ describe("Codes", () => {
   });
 
   it("100 customers claiming at once: no errors and no duplicates; double taps get the same code", async () => {
-    const b = await makeCafe();
+    const b = await makeCafe({ clockOffsetMinutes: clockAt(addisDate(2027, 1, 4, 15)) });
     const g = await goalFor(b);
     const { campaign } = await activeCampaign(b, g.id, { budgetCents: 10_000_000 });
     const now = addisDate(2027, 1, 5, 10);
