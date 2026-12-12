@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, ArrowUpRight, BarChart3, Briefcase, Check, CloudSun, Compass, Cpu, MessagesSquare, Palette, PenLine, Plus } from "lucide-react";
 import { Logo } from "@/components/brand";
 import { Marks, SectionHead, TwoTone } from "@/components/base";
+import InkOrbitFeatures from "@/components/ui/ink-orbit-features";
 import { ThemeToggle } from "@/components/theme";
 import { PlatformGlyph } from "@/components/platform-glyph";
 import { CafeScene } from "@/components/landing/cafe-scene";
@@ -250,6 +251,7 @@ export default function Home() {
             <SectionHead id="team-h" title="The team" index={3} total={TOTAL} />
             <TwoTone lead="One Manager, five specialists." rest="Code checks every step." className="mt-6 max-w-2xl text-3xl leading-tight font-medium sm:text-4xl" />
             <p className="mt-4 max-w-3xl text-[15px] leading-relaxed text-muted-foreground">The agents choose what to do. Plain code checks the plan, the budget, the prices and your customers&apos; consent before anything reaches the outside world.</p>
+            <InkOrbitFeatures className="mt-10" />
             <ul className="relative mt-8 grid gap-px border border-line bg-line md:grid-cols-2 2xl:grid-cols-3">
               <Marks />
               {team.map((a) => (

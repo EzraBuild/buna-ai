@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { Check } from "lucide-react";
 import { Badge, Corners, Notice, PageHeader, buttonClass } from "@/components/base";
 import { Drawer } from "@/components/drawer";
+import { PlatformGlyph } from "@/components/platform-glyph";
+import { ThemePicker } from "@/components/theme";
 import type { MenuItemDraft } from "@/lib/agents/reader";
 import {
   ActionButton,
@@ -32,8 +34,8 @@ function Step({ n, id, title, status, done, optional, width, open, children }: {
       defaultOpen={open}
       title={title}
       description={status}
-      width={width}
-      triggerClassName="group relative flex h-full min-h-36 w-full flex-col border border-line bg-card p-5 text-left transition-colors hover:border-line-strong"
+      width={width ?? "max-w-3xl"}
+      triggerClassName="group relative flex h-full min-h-36 w-full cursor-pointer flex-col border border-line bg-card p-5 text-left transition-colors hover:border-foreground/40 hover:bg-accent/40"
       trigger={
         <>
           <Corners />
@@ -183,42 +185,59 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
         </div>
         </Step>
         <Step n={3} id="platforms" title="Platforms" done={connectedCount >= 2} status={`${connectedCount} connected · Facebook, Instagram, TikTok and your Telegram channel`}>
-        <div className="grid gap-5 sm:grid-cols-2">
+        <p className="text-muted-foreground">Each platform gets its own version of a post and its own tracked link. A platform you don&apos;t connect can still get ready-to-post kits.</p>
+        <ul className="divide-y divide-line border border-line">
           {(["FACEBOOK", "INSTAGRAM", "TIKTOK"] as const).map((p) => {
             const a = acct(p);
             const name = p === "TIKTOK" ? "TikTok" : p.charAt(0) + p.slice(1).toLowerCase();
             const connectHref = p === "TIKTOK" ? "/api/connect/tiktok" : "/api/connect/meta";
+            const connected = a?.status === "CONNECTED";
+            const what = p === "FACEBOOK" ? "Posts to your Page" : p === "INSTAGRAM" ? "Feed posts with the Designer's images" : "Photo posts go to your TikTok inbox; you add a sound and publish";
             return (
-              <div key={p} className="rounded-xl border border-border p-3 text-sm">
-                <div className="flex items-center justify-between">
-                  <span className="font-medium">{name}</span>
-                  {a?.status === "CONNECTED" ? <Badge tone="good">connected</Badge> : a?.status === "KIT_ONLY" ? <Badge tone="info">kits</Badge> : a?.status === "EXPIRED" || a?.status === "REVOKED" ? <Badge tone="bad">reconnect</Badge> : <Badge>not connected</Badge>}
+              <li key={p} className="flex flex-wrap items-center gap-4 px-4 py-4">
+                <span className="grid size-10 shrink-0 place-items-center border border-line bg-background">
+                  <PlatformGlyph platform={p} className="size-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{name}</span>
+                    {connected ? <Badge tone="good">connected</Badge> : a?.status === "KIT_ONLY" ? <Badge tone="info">ready-to-post kits</Badge> : a?.status === "EXPIRED" || a?.status === "REVOKED" ? <Badge tone="bad">reconnect</Badge> : <Badge>not connected</Badge>}
+                  </div>
+                  <p className="mt-0.5 text-[13px] text-muted-foreground">{a?.displayName ? `${a.displayName}${a.followers ? ` · ${a.followers.toLocaleString()} followers` : ""}` : what}</p>
+                  {a?.lastError && !connected && <p className="mt-0.5 text-[12px] text-bad">{a.lastError}</p>}
                 </div>
-                {a?.displayName && <p className="mt-1 text-muted-foreground">{a.displayName}{a.followers ? ` · ${a.followers.toLocaleString()} followers` : ""}</p>}
-                {a?.lastError && a.status !== "CONNECTED" && <p className="mt-1 text-xs text-red-700">{a.lastError}</p>}
-                {p === "TIKTOK" && <p className="mt-1 text-xs text-muted-foreground">Photo posts go to your TikTok inbox; you add a sound and publish.</p>}
                 {canEdit && (
-                  <div className="mt-2 flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-2">
                     {sandboxPlatforms && !hasKeys(p) ? (
-                      <RunButton run={actions.connectSandboxPlatform.bind(null, p)} label={a?.status === "CONNECTED" ? "Reconnect sandbox" : "Connect sandbox account"} />
+                      <RunButton run={actions.connectSandboxPlatform.bind(null, p)} label={connected ? "Reconnect" : "Connect"} className={connected ? buttonClass.secondary : buttonClass.primary} />
                     ) : (
-                      <a href={connectHref} className={buttonClass.small}>{a?.status === "CONNECTED" ? "Reconnect" : "Connect"}</a>
+                      <a href={connectHref} className={connected ? buttonClass.secondary : buttonClass.primary}>
+                        {connected ? "Reconnect" : "Connect"}
+                      </a>
                     )}
-                    {a?.status === "CONNECTED" && <ActionButton run={actions.disconnectPlatform.bind(null, p)} label="Disconnect" confirm={`Disconnect ${name}?`} />}
-                    {a?.status !== "KIT_ONLY" && <ActionButton run={actions.setKitOnly.bind(null, p)} label="Use ready-to-post kits" />}
+                    {connected && <ActionButton run={actions.disconnectPlatform.bind(null, p)} label="Disconnect" confirm={`Disconnect ${name}?`} className={buttonClass.secondary} />}
+                    {!connected && a?.status !== "KIT_ONLY" && <ActionButton run={actions.setKitOnly.bind(null, p)} label="Use kits" className={buttonClass.secondary} />}
                   </div>
                 )}
-              </div>
+              </li>
             );
           })}
-          <div className="rounded-xl border border-border p-3 text-sm">
-            <div className="flex items-center justify-between">
-              <span className="font-medium">Telegram channel</span>
-              {business.telegramChannelId ? <Badge tone="good">connected</Badge> : <Badge>not connected</Badge>}
+          <li className="flex flex-wrap items-center gap-4 px-4 py-4">
+            <span className="grid size-10 shrink-0 place-items-center border border-line bg-background">
+              <PlatformGlyph platform="TELEGRAM" className="size-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium">Telegram channel</span>
+                {business.telegramChannelId ? <Badge tone="good">connected</Badge> : <Badge>not connected</Badge>}
+              </div>
+              <p className="mt-0.5 text-[13px] text-muted-foreground">{business.telegramChannelTitle ?? "Make the bot an admin of your channel"}</p>
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">Connect it by making the bot an admin (see Telegram above).</p>
-          </div>
-        </div>
+            <a href="#telegram" className={buttonClass.secondary}>
+              Telegram setup
+            </a>
+          </li>
+        </ul>
         </Step>
         <Step n={4} id="voice" title="Your voice" done={voice.length >= 3} status={voice.length ? `${voice.length} past posts and edits` : "Paste a few past posts so the Copywriter learns your tone"}>
         <p className="mb-3 text-sm text-muted-foreground">Paste a few past posts. The Copywriter learns your tone from these and from your edits.</p>
@@ -235,7 +254,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
           ))}
         </ul>
         </Step>
-        <Step n={5} id="details" title="Café details" width="max-w-2xl" done={Boolean(business.reviewLink) && business.privacyRegistered} status={[business.address ?? "Address, hours", business.reviewLink ? "review link set" : "no review link"].join(" · ")}>
+        <Step n={5} id="details" title="Café details" done={Boolean(business.reviewLink) && business.privacyRegistered} status={[business.address ?? "Address, hours", business.reviewLink ? "review link set" : "no review link"].join(" · ")}>
         <DetailsForm
           disabled={!canEdit}
           b={{
@@ -251,7 +270,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
           }}
         />
         </Step>
-        <Step n={6} id="settings" title="How Buna works" width="max-w-2xl" done status={`Autonomy level ${business.autonomyLevel} · loyalty after ${business.loyaltyStampsGoal} stamps`}>
+        <Step n={6} id="settings" title="How Buna works" done status={`Autonomy level ${business.autonomyLevel} · loyalty after ${business.loyaltyStampsGoal} stamps`}>
         <SettingsForm
           disabled={!canEdit}
           s={{
@@ -278,8 +297,11 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
         </ul>
         <CompetitorForm disabled={!canEdit} />
         </Step>
+        <Step n={8} id="appearance" title="Appearance" optional done={false} status="Light or dark, and 42 colour themes from tweakcn">
+          <ThemePicker />
+        </Step>
         {business.isDemo && (
-          <Step n={8} id="demo-clock" title="Demo clock" optional done={false} status="Move this café's clock forward to see posts, the brief and the forecast happen">
+          <Step n={9} id="demo-clock" title="Demo clock" optional done={false} status="Move this café's clock forward to see posts, the brief and the forecast happen">
           <p className="mb-3 text-sm text-muted-foreground">Moves this café&apos;s clock forward and runs the tick, so scheduled posts, the brief and the forecast happen on camera. Everything still goes through the same runtime and policy gate.</p>
           <div className="flex flex-wrap gap-2">
             <RunButton run={advanceDemoClock.bind(null, 60)} label="+1 hour" disabled={!canEdit} />

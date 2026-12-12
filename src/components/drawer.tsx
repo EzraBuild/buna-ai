@@ -18,7 +18,7 @@ export function Drawer({
   triggerClassName,
   defaultOpen = false,
   closeHref,
-  width = "max-w-xl",
+  width = "max-w-2xl",
   hash,
   children,
 }: {

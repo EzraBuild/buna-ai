@@ -4,6 +4,7 @@ import { Geist, Geist_Mono, Noto_Sans_Ethiopic } from "next/font/google";
 import { env } from "@/lib/env";
 import { Providers } from "./providers";
 import "./globals.css";
+import "./themes.css";
 
 const geist = Geist({ variable: "--font-geist", subsets: ["latin"], display: "swap" });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"], display: "swap" });
@@ -24,7 +25,8 @@ export const viewport: Viewport = {
 };
 
 /** Applies the saved theme before first paint, so there is no flash. Light is the default. */
-const themeScript = `try{var t=localStorage.getItem("buna-theme");document.documentElement.classList.add(t==="dark"?"dark":"light")}catch(e){document.documentElement.classList.add("light")}`;
+// Before first paint: light or dark, and the colour preset if one was picked (Setup → Appearance).
+const themeScript = `try{var d=document.documentElement,t=localStorage.getItem("buna-theme"),p=localStorage.getItem("buna-preset");d.classList.add(t==="dark"?"dark":"light");if(p)d.dataset.preset=p}catch(e){document.documentElement.classList.add("light")}`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   const e = env();
