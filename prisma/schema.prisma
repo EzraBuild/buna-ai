@@ -753,7 +753,8 @@ model Code {
   // One code per Telegram account per campaign.
   @@unique([campaignId, customerId])
   @@unique([businessId, code])
-  @@index([businessId, status])
+  @@index([businessId, status, expiresAt]) // redeem lookups and the expiry sweep
+  @@index([customerId]) // /mydata and /delete
   @@map("codes")
 }
 
@@ -779,6 +780,8 @@ model Redemption {
   feedback Feedback?
 
   @@index([businessId, createdAt])
+  @@index([campaignId, createdAt]) // budget and results per offer
+  @@index([customerId])
   @@map("redemptions")
 }
 
@@ -849,6 +852,7 @@ model Conversation {
   messages Message[]
 
   @@index([businessId, status])
+  @@index([customerId])
   @@map("conversations")
 }
 
@@ -864,6 +868,7 @@ model Message {
   createdAt         DateTime     @default(now())
 
   @@index([conversationId, createdAt])
+  @@index([businessId, role, createdAt]) // topic insights
   @@map("messages")
 }
 
@@ -889,6 +894,7 @@ model Booking {
   createdAt  DateTime      @default(now())
 
   @@index([businessId, startsAt])
+  @@index([customerId])
   @@map("bookings")
 }
 
@@ -922,6 +928,7 @@ model Rsvp {
   createdAt  DateTime      @default(now())
 
   @@unique([eventId, customerId])
+  @@index([customerId])
   @@map("rsvps")
 }
 
@@ -975,6 +982,7 @@ model Feedback {
   ownerNotified  Boolean    @default(false)
   createdAt      DateTime   @default(now())
 
+  @@index([customerId])
   @@map("feedback")
 }
 
@@ -1084,7 +1092,7 @@ model Job {
   durationMs     Int? // how long the latest attempt ran
 
   @@index([status, runAt])
-  @@index([finishedAt])
+  @@index([type, finishedAt]) // job metrics and SLOs
   @@index([status, lockedUntil])
   @@index([businessId, status])
   @@map("jobs")
@@ -1237,6 +1245,7 @@ model ProcessedUpdate {
   ok         Boolean?
   jobId      String?
 
+  @@index([receivedAt]) // webhook SLO
   @@map("processed_updates")
 }
 
