@@ -7,8 +7,10 @@ name: Deploy
 # Vercel's own Git deploys are off (vercel.json), so this is the single path to production.
 #
 # Needs, in the GitHub "production" environment:
-#   secrets  VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID, DATABASE_DIRECT_URL
+#   secrets  VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID
 #   vars     APP_URL (the production URL, e.g. https://buna-ai.vercel.app)
+# Everything else (the database URLs included) comes from the project's production settings in
+# Vercel, the single place they're kept.
 on:
   workflow_run:
     workflows: [CI]
@@ -42,11 +44,10 @@ jobs:
       - name: Check the deployment settings
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          DATABASE_DIRECT_URL: ${{ secrets.DATABASE_DIRECT_URL }}
           APP_URL: ${{ vars.APP_URL }}
         run: |
           missing=""
-          for v in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID DATABASE_DIRECT_URL APP_URL; do
+          for v in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID APP_URL; do
             [ -n "${!v}" ] || missing="$missing $v"
           done
           if [ -n "$missing" ]; then
@@ -66,20 +67,25 @@ jobs:
 
       - run: npm ci
 
-      # Migrations are additive (expand first, contract later), so the running version keeps
-      # working while the new one deploys.
-      - name: Migrate the database
+      - name: Pull the production settings
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_DIRECT_URL }}
-          DIRECT_URL: ${{ secrets.DATABASE_DIRECT_URL }}
-        run: npx prisma migrate deploy
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: npx vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
+
+      # Migrations are additive (expand first, contract later), so the running version keeps
+      # working while the new one deploys. They use the direct (unpooled) connection.
+      - name: Migrate the database
+        run: |
+          set -a; . .vercel/.env.production.local; set +a
+          url="${DATABASE_URL_UNPOOLED:-${DIRECT_URL:-}}"
+          if [ -z "$url" ]; then echo "::error::No DATABASE_URL_UNPOOLED or DIRECT_URL in the production settings."; exit 1; fi
+          echo "::add-mask::$url"
+          DATABASE_URL="$url" DIRECT_URL="$url" npx prisma migrate deploy
 
       - name: Build
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: |
-          npx vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
-          npx vercel@latest build --prod --token="$VERCEL_TOKEN"
+        run: npx vercel@latest build --prod --token="$VERCEL_TOKEN"
 
       # Checks the names, and the values pulled from Vercel, of every server secret.
       - name: No server secrets in the browser bundle
