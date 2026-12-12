@@ -167,7 +167,9 @@ model Business {
   arms             Arm[]
   competitors      Competitor[]
   jobs             Job[]
+  outbox           OutboxMessage[]
   agentRuns        AgentRun[]
+  llmUsage         LlmUsage[]
   actionLogs       ActionLog[]
   alerts           Alert[]
   dailyStats       DailyStat[]
@@ -209,6 +211,7 @@ model PlatformAccount {
   displayName     String?
   accessTokenEnc  String? // AES-256-GCM, see src/lib/crypto.ts
   refreshTokenEnc String?
+  tokenKeyVersion Int? // which TOKEN_ENCRYPTION key encrypted the tokens (rotation)
   tokenExpiresAt  DateTime?
   scopes          String?
   followers       Int?
@@ -319,6 +322,7 @@ model Goal {
   deadline           DateTime?
   startDate          DateTime?
   budgetCents        Int?
+  reservedCents      Int       @default(0) // discount budget held by offers: running budgets plus what ended offers spent. Never above budgetCents (CHECK).
   baseline           Json? // { dailyCustomers, followers: {...}, recentPosts: [...], source }
   baselineIsEstimate Boolean    @default(true)
   feasibility        Json? // the check against the baseline, and the range Buna can commit to
@@ -444,6 +448,7 @@ enum ApprovalStatus {
   REJECTED
   CHANGE_REQUESTED
   EXPIRED
+  SUPERSEDED // its plan was replaced before it ran: can never run
 }
 
 model Approval {
@@ -591,6 +596,7 @@ model Campaign {
   endsAt         DateTime
   budgetCents    Int            @default(0)
   unitCostCents  Int            @default(0) // discount cost per redemption, computed in code
+  releasedAt     DateTime? // when its unspent budget went back to the goal (once, after its last code can't be redeemed)
   maxRedemptions Int            @default(0)
   codeWord       String? // TikTok code word staff can enter
   status         CampaignStatus @default(DRAFT)
@@ -747,7 +753,8 @@ model Code {
   // One code per Telegram account per campaign.
   @@unique([campaignId, customerId])
   @@unique([businessId, code])
-  @@index([businessId, status])
+  @@index([businessId, status, expiresAt]) // redeem lookups and the expiry sweep
+  @@index([customerId]) // /mydata and /delete
   @@map("codes")
 }
 
@@ -773,6 +780,8 @@ model Redemption {
   feedback Feedback?
 
   @@index([businessId, createdAt])
+  @@index([campaignId, createdAt]) // budget and results per offer
+  @@index([customerId])
   @@map("redemptions")
 }
 
@@ -843,6 +852,7 @@ model Conversation {
   messages Message[]
 
   @@index([businessId, status])
+  @@index([customerId])
   @@map("conversations")
 }
 
@@ -858,6 +868,7 @@ model Message {
   createdAt         DateTime     @default(now())
 
   @@index([conversationId, createdAt])
+  @@index([businessId, role, createdAt]) // topic insights
   @@map("messages")
 }
 
@@ -883,6 +894,7 @@ model Booking {
   createdAt  DateTime      @default(now())
 
   @@index([businessId, startsAt])
+  @@index([customerId])
   @@map("bookings")
 }
 
@@ -909,13 +921,14 @@ model Rsvp {
   businessId String
   eventId    String
   event      Event         @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  customerId String
-  customer   Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customerId String? // null once the customer deleted their data (a past event keeps its count)
+  customer   Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
   partySize  Int
   status     BookingStatus @default(REQUESTED)
   createdAt  DateTime      @default(now())
 
   @@unique([eventId, customerId])
+  @@index([customerId])
   @@map("rsvps")
 }
 
@@ -969,6 +982,7 @@ model Feedback {
   ownerNotified  Boolean    @default(false)
   createdAt      DateTime   @default(now())
 
+  @@index([customerId])
   @@map("feedback")
 }
 
@@ -1067,14 +1081,19 @@ model Job {
   attempts       Int       @default(0)
   maxAttempts    Int       @default(4)
   lockedAt       DateTime?
-  lockedBy       String?
+  lockedBy       String? // worker id plus a per-claim token: only this claim may finish the job
+  lockedUntil    DateTime? // the lease; a RUNNING job past its lease is picked up again
   lastError      String?
   result         Json?
   planTaskId     String?
   createdAt      DateTime  @default(now())
   finishedAt     DateTime?
+  queueDelayMs   Int? // how long it waited past runAt before a worker claimed it (latest attempt)
+  durationMs     Int? // how long the latest attempt ran
 
   @@index([status, runAt])
+  @@index([type, finishedAt]) // job metrics and SLOs
+  @@index([status, lockedUntil])
   @@index([businessId, status])
   @@map("jobs")
 }
@@ -1088,6 +1107,8 @@ model AgentRun {
   planVersion   Int?
   agent         String
   purpose       String
+  jobId         String? // correlation: the job or request this run served
+  requestId     String?
   promptVersion String
   model         String
   input         Json
@@ -1213,4 +1234,103 @@ model SandboxMessage {
 
   @@index([chatId, createdAt])
   @@map("sandbox_messages")
+}
+
+// Every Telegram update we accepted, by update_id. Telegram retries anything that isn't a 2xx;
+// a second delivery of the same update finds its row here and is acknowledged without work.
+model ProcessedUpdate {
+  updateId   BigInt   @id
+  receivedAt DateTime @default(now())
+  durationMs Int? // webhook response time (SLO: under 1 s for 95%)
+  ok         Boolean?
+  jobId      String?
+
+  @@index([receivedAt]) // webhook SLO
+  @@map("processed_updates")
+}
+
+// The outbox: every outside side effect (a Telegram message, a published post) is recorded here
+// before it happens, with a unique key. The dispatcher makes the call and stores the external id,
+// so a retry returns the stored result instead of sending or posting again.
+model OutboxMessage {
+  id         String    @id @default(cuid())
+  key        String    @unique
+  businessId String?
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  kind       String // telegram.send | platform.publish | ...
+  target     String? // chat id or platform
+  payload    Json?
+  status     String    @default("PENDING") // PENDING | SENDING | SENT | FAILED | UNCERTAIN
+  attempts   Int       @default(0)
+  externalId String? // Telegram message id, Facebook post id, ...
+  result     Json?
+  lastError  String?
+  leaseUntil DateTime?
+  createdAt  DateTime  @default(now())
+  sentAt     DateTime?
+
+  @@index([status, createdAt])
+  @@index([businessId, createdAt])
+  @@map("outbox")
+}
+
+// Fixed-window counters for rate limits (per Telegram user, per café). Shared by every server
+// instance because it lives in Postgres; old windows are pruned by the tick.
+model RateLimitBucket {
+  key         String
+  windowStart DateTime
+  count       Int      @default(0)
+
+  @@id([key, windowStart])
+  @@index([windowStart])
+  @@map("rate_limits")
+}
+
+// Model tokens per café per day (Addis day on the café's clock): the daily budget and its breaker.
+model LlmUsage {
+  businessId   String
+  business     Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  day          String // YYYY-MM-DD in Addis Ababa
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  calls        Int      @default(0)
+  updatedAt    DateTime @updatedAt
+
+  @@id([businessId, day])
+  @@map("llm_usage")
+}
+
+// Validated model outputs keyed by a hash of model, prompt version, prompt and inputs.
+model LlmCache {
+  key       String   @id
+  runId     String
+  model     String
+  output    Json
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([expiresAt])
+  @@index([runId])
+  @@map("llm_cache")
+}
+
+// Circuit breakers for outside services (the model provider, Meta, TikTok, Telegram). Stored in
+// Postgres so every server instance sees the same state.
+model CircuitBreaker {
+  name      String    @id
+  failures  Int       @default(0)
+  openUntil DateTime?
+  lastError String?
+  updatedAt DateTime  @updatedAt
+
+  @@map("circuit_breakers")
+}
+
+// Liveness of background work (the last tick, the last SLO check) for /api/health.
+model Heartbeat {
+  name String   @id
+  at   DateTime
+  data Json?
+
+  @@map("heartbeats")
 }

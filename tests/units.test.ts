@@ -217,3 +217,18 @@ describe("offer hash", () => {
     expect(offerHash({ type: "TWO_FOR_ONE", itemId: "a" }, { days: [1], startHour: 15, endHour: 17 })).toBe(offerHash({ itemId: "a", type: "TWO_FOR_ONE" }, { endHour: 17, days: [1], startHour: 15 }));
   });
 });
+
+describe("Reproducible sampling", () => {
+  it("seeded preference draws repeat exactly, and the holdout hash is close to uniform", async () => {
+    const { seedFrom, rng, rankByDraw } = await import("@/lib/learning/thompson");
+    expect(seedFrom("Demo Café|2027-01-04|FIRST|0")).toBe(seedFrom("Demo Café|2027-01-04|FIRST|0"));
+    expect(seedFrom("Demo Café|2027-01-04|FIRST|0")).not.toBe(seedFrom("Demo Café|2027-01-05|FIRST|0"));
+    const arms = ["TELEGRAM", "FACEBOOK", "TIKTOK"].map((option) => ({ option, shape: 2, rate: 1 })) as never[];
+    const a = rankByDraw(arms, rng(seedFrom("x"))).map((r) => r.option);
+    const b = rankByDraw(arms, rng(seedFrom("x"))).map((r) => r.option);
+    expect(a).toEqual(b);
+    const inHoldout = Array.from({ length: 10_000 }, (_, i) => (seedFrom(`Demo Café|${100_000 + i}`) % 10_000) / 100 < 10).filter(Boolean).length;
+    expect(inHoldout).toBeGreaterThan(900);
+    expect(inHoldout).toBeLessThan(1100);
+  });
+});

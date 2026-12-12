@@ -54,9 +54,13 @@ export async function addStampTx(
   idempotencyKey: string,
   redemptionId: string | null,
 ): Promise<StampResult> {
-  const card = await ensureCardTx(tx, business, customerId);
+  const ensured = await ensureCardTx(tx, business, customerId);
+  // Lock the card so two stamps at the same moment can't both read the same count.
+  await tx.$queryRaw`SELECT id FROM loyalty_cards WHERE id = ${ensured.id} FOR UPDATE`;
+  const card = await tx.loyaltyCard.findUniqueOrThrow({ where: { id: ensured.id } });
   const prior = await tx.stamp.findUnique({ where: { idempotencyKey } });
   if (prior) return { stamps: card.stamps, rewardUnlocked: false, card, replay: true };
+  // Unique on idempotencyKey and on redemptionId: one stamp per redemption, whatever retries.
   await tx.stamp.create({ data: { businessId: business.id, cardId: card.id, redemptionId, memberId, idempotencyKey } });
   const next = card.stamps + 1;
   const unlocked = next >= business.loyaltyStampsGoal;

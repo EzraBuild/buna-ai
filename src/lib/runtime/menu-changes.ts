@@ -97,7 +97,7 @@ export async function onPlatformLost(businessId: string, platform: Platform, rea
       data: { platform, reason, kits: posts.length, trigger: "PLATFORM_LOST" },
     },
   });
-  const name = platform.charAt(0) + platform.slice(1).toLowerCase();
+  const name = platform === "TIKTOK" ? "TikTok" : platform.charAt(0) + platform.slice(1).toLowerCase();
   await notifyOwner(businessId, `${name} isn't connected any more (${reason}). ${posts.length ? `${posts.length} scheduled post(s) will come to you as ready-to-post kits. ` : ""}I'll move upcoming posts to your other platforms.`, {
     keyboard: { inline_keyboard: [[{ text: `Reconnect ${name}`, url: `${appUrl()}/app/setup#platforms` }]] },
     kind: "platform_lost",

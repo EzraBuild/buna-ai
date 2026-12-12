@@ -1,56 +1,58 @@
-import { db } from "@/lib/db";
 import { requireAccess } from "@/lib/access";
 import { Badge, Card, Empty, PageHeader, Stat, Table, buttonClass } from "@/components/base";
+import { DataTable } from "@/components/data-table";
 import { ReplyForm, RunButton } from "@/components/client";
 import { booking, closeConversation } from "../actions";
 import { dayTimeLabel, shortDate } from "@/lib/time";
 
 export default async function Customers() {
-  const { business, canEdit } = await requireAccess();
-  const [conversations, bookings, events, cards, feedback, customerCount, optedIn, returning] = await Promise.all([
-    db.conversation.findMany({
+  const { business, canEdit, tdb } = await requireAccess();
+  const [list, conversations, bookings, events, cards, feedback, customerCount, optedIn, returning] = await Promise.all([
+    tdb.customer.findMany({ where: { businessId: business.id }, orderBy: { createdAt: "desc" }, take: 300, include: { _count: { select: { codes: true } } } }),
+    tdb.conversation.findMany({
       where: { businessId: business.id, kind: "customer", status: { in: ["HANDED_OFF", "OPEN"] } },
       include: { customer: true, messages: { orderBy: { createdAt: "desc" }, take: 6 } },
       orderBy: [{ status: "asc" }, { lastMessageAt: "desc" }],
       take: 20,
     }),
-    db.booking.findMany({ where: { businessId: business.id }, include: { customer: true }, orderBy: { startsAt: "desc" }, take: 20 }),
-    db.event.findMany({ where: { businessId: business.id }, include: { rsvps: { include: { customer: true } } }, orderBy: { startsAt: "desc" }, take: 5 }),
-    db.loyaltyCard.findMany({ where: { businessId: business.id }, include: { customer: true }, orderBy: { updatedAt: "desc" }, take: 20 }),
-    db.feedback.findMany({ where: { businessId: business.id }, include: { customer: true }, orderBy: { createdAt: "desc" }, take: 20 }),
-    db.customer.count({ where: { businessId: business.id } }),
-    db.customer.count({ where: { businessId: business.id, marketingConsent: true } }),
-    db.customer.count({ where: { businessId: business.id, visits: { gte: 2 } } }),
+    tdb.booking.findMany({ where: { businessId: business.id }, include: { customer: true }, orderBy: { startsAt: "desc" }, take: 20 }),
+    tdb.event.findMany({ where: { businessId: business.id }, include: { rsvps: { include: { customer: true } } }, orderBy: { startsAt: "desc" }, take: 5 }),
+    tdb.loyaltyCard.findMany({ where: { businessId: business.id }, include: { customer: true }, orderBy: { updatedAt: "desc" }, take: 20 }),
+    tdb.feedback.findMany({ where: { businessId: business.id }, include: { customer: true }, orderBy: { createdAt: "desc" }, take: 20 }),
+    tdb.customer.count({ where: { businessId: business.id } }),
+    tdb.customer.count({ where: { businessId: business.id, marketingConsent: true } }),
+    tdb.customer.count({ where: { businessId: business.id, visits: { gte: 2 } } }),
   ]);
   const avg = feedback.length ? feedback.reduce((s, f) => s + f.rating, 0) / feedback.length : null;
   const handedOff = conversations.filter((c) => c.status === "HANDED_OFF");
   return (
-    <div className="space-y-5">
-      <PageHeader title="Customers" subtitle="Everyone here started the café's bot. Offers go only to those who said yes." />
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <div className="space-y-4">
+      <PageHeader eyebrow={`Customers · ${customerCount}`} title="Customers" subtitle="Everyone here started the café's bot. Offers go only to those who said yes." />
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat label="Customers" value={customerCount} />
         <Stat label="Opted in to offers" value={optedIn} hint={customerCount ? `${Math.round((optedIn / customerCount) * 100)}%` : undefined} />
         <Stat label="Returning (2+ visits)" value={returning} />
         <Stat label="Average rating" value={avg ? avg.toFixed(1) : "-"} hint={`${feedback.length} ratings`} />
       </div>
 
-      <Card title={`Concierge inbox · ${handedOff.length} waiting for you`}>
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+      <Card label="Concierge inbox" title={`${handedOff.length} waiting for you`}>
         {conversations.length === 0 ? (
           <Empty title="No conversations yet">The Concierge answers questions about the menu, hours and location, takes bookings, and hands over to you when it isn&apos;t sure.</Empty>
         ) : (
           <ul className="space-y-3">
             {conversations.map((c) => (
-              <li key={c.id} className={`rounded-xl border p-3 ${c.status === "HANDED_OFF" ? "border-amber-300 bg-amber-50/50" : "border-border"}`}>
+              <li key={c.id} className={`border p-3 ${c.status === "HANDED_OFF" ? "border-line border-l-2 border-l-warn bg-warn/[0.04]" : "border-line"}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-medium">
                     {c.customer?.firstName ?? "Customer"} {c.status === "HANDED_OFF" && <Badge tone="warn">needs you: {c.handoffReason}</Badge>}
                   </span>
-                  <span className="text-xs text-muted-foreground">{dayTimeLabel(c.lastMessageAt)}</span>
+                  <span className="font-mono text-[11px] text-dim">{dayTimeLabel(c.lastMessageAt)}</span>
                 </div>
                 <ul className="mt-2 space-y-1 text-sm">
                   {[...c.messages].reverse().map((m) => (
-                    <li key={m.id} className={m.role === "customer" ? "text-espresso" : "text-muted-foreground"}>
-                      <span className="text-xs uppercase tracking-wide text-muted-foreground">{m.role === "bot" ? "Buna" : m.role === "owner" ? "You" : "Them"}</span> {m.text}
+                    <li key={m.id} className={m.role === "customer" ? "text-foreground" : "text-muted-foreground"}>
+                      <span className="mr-1.5 font-mono text-[10px] uppercase tracking-wider text-dim">{m.role === "bot" ? "Buna" : m.role === "owner" ? "You" : "Them"}</span> {m.text}
                     </li>
                   ))}
                 </ul>
@@ -64,14 +66,14 @@ export default async function Customers() {
         )}
       </Card>
 
-      <Card title="Bookings">
+      <Card label="Bookings" title="Table requests" flush>
         {bookings.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No booking requests yet.</p>
+          <p className="px-4 py-6 text-[13px] text-muted-foreground">No booking requests yet. The Concierge takes them in the bot and checks your tables.</p>
         ) : (
-          <Table head={["When", "Name", "People", "Status", ""]}>
+          <Table head={["When", "Name", "People", "Status", ""]} className="border-0">
             {bookings.map((b) => (
               <tr key={b.id}>
-                <td className="px-3 py-2">{shortDate(b.startsAt)}, {dayTimeLabel(b.startsAt)}</td>
+                <td className="px-3 py-2 font-mono text-[12px]">{shortDate(b.startsAt)}, {dayTimeLabel(b.startsAt)}</td>
                 <td className="px-3 py-2">{b.name}</td>
                 <td className="px-3 py-2 tabular-nums">{b.partySize}</td>
                 <td className="px-3 py-2"><Badge tone={b.status === "CONFIRMED" ? "good" : b.status === "REQUESTED" ? "warn" : "neutral"}>{b.status.toLowerCase()}</Badge></td>
@@ -89,8 +91,44 @@ export default async function Customers() {
         )}
       </Card>
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Card title="Events and RSVPs">
+      </div>
+
+      <Card label={`All customers · ${customerCount}`} title="Who's in the bot" flush>
+        <div className="p-3">
+          <DataTable
+            caption="Customers"
+            searchPlaceholder="Search names"
+            tags={["Opted in", "Not opted in"]}
+            defaultSort={{ col: 4, dir: "desc" }}
+            empty="No customers yet. They appear when someone taps an offer link or starts the café's bot."
+            columns={[
+              { label: "Name", sortable: true },
+              { label: "Language" },
+              { label: "Offers" },
+              { label: "Visits", sortable: true, align: "right" },
+              { label: "Codes", sortable: true, align: "right" },
+              { label: "Since", sortable: true },
+            ]}
+            rows={list.map((c) => ({
+              key: c.id,
+              tag: c.marketingConsent ? "Opted in" : "Not opted in",
+              text: `${c.firstName ?? ""} ${c.language}`,
+              sort: [c.firstName ?? "", c.language, c.marketingConsent ? 1 : 0, c.visits, c._count.codes, c.createdAt.getTime()],
+              cells: [
+                <span key="n" className="font-medium">{c.firstName ?? "Customer"}{c.holdout && <span className="ml-2 font-mono text-[10px] uppercase tracking-wider text-dim">holdout</span>}</span>,
+                <span key="l" className="font-mono text-[12px]">{c.language === "am" ? <span lang="am">አማርኛ</span> : "English"}</span>,
+                c.marketingConsent ? <Badge key="o" tone="good">opted in</Badge> : <Badge key="o">no offers</Badge>,
+                <span key="v" className="font-mono tabular-nums">{c.visits}</span>,
+                <span key="c" className="font-mono tabular-nums">{c._count.codes}</span>,
+                <span key="s" className="font-mono text-[12px] text-muted-foreground">{shortDate(c.createdAt)}</span>,
+              ],
+            }))}
+          />
+        </div>
+      </Card>
+
+      <div className="grid items-start gap-4 xl:grid-cols-3">
+        <Card label="Events" title="Events and RSVPs">
           {events.length === 0 ? (
             <p className="text-sm text-muted-foreground">No events. Buna proposes them in the plan, and each one waits for your OK.</p>
           ) : (
@@ -103,7 +141,7 @@ export default async function Customers() {
             </ul>
           )}
         </Card>
-        <Card title="Ratings">
+        <Card label="Ratings" title={avg ? `${avg.toFixed(1)} average` : "Ratings"}>
           {feedback.length === 0 ? (
             <p className="text-sm text-muted-foreground">After a redeemed visit, the bot asks for a one-tap rating. Everyone who rates gets your review link.</p>
           ) : (
@@ -111,7 +149,7 @@ export default async function Customers() {
               {feedback.map((f) => (
                 <li key={f.id}>
                   <span className="font-medium">{"★".repeat(f.rating)}</span>
-                  <span className="text-latte">{"★".repeat(5 - f.rating)}</span> {f.customer?.firstName ?? "Customer"}
+                  <span className="text-dim">{"★".repeat(5 - f.rating)}</span> {f.customer?.firstName ?? "Customer"}
                   {f.comment && <span className="text-muted-foreground">: &ldquo;{f.comment}&rdquo;</span>}
                   {f.reviewLinkSent && <span className="text-xs text-muted-foreground"> · review link sent</span>}
                 </li>
@@ -119,13 +157,11 @@ export default async function Customers() {
             </ul>
           )}
         </Card>
-      </div>
-
-      <Card title="Loyalty cards">
+      <Card label="Loyalty" title="Stamp cards" flush>
         {cards.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Cards appear when customers redeem a code or send /card. Reward: {business.loyaltyReward} after {business.loyaltyStampsGoal} stamps.</p>
+          <p className="px-4 py-6 text-[13px] text-muted-foreground">Cards appear when customers redeem a code or send /card. Reward: {business.loyaltyReward} after {business.loyaltyStampsGoal} stamps.</p>
         ) : (
-          <Table head={["Card", "Customer", "Stamps", "Rewards earned"]}>
+          <Table head={["Card", "Customer", "Stamps", "Rewards"]} className="border-0">
             {cards.map((c) => (
               <tr key={c.id}>
                 <td className="px-3 py-2 font-mono text-xs">{c.number}</td>
@@ -137,6 +173,7 @@ export default async function Customers() {
           </Table>
         )}
       </Card>
+      </div>
     </div>
   );
 }

@@ -5,10 +5,10 @@ import { planSchema, type Plan } from "@/lib/runtime/plan-schema";
 import { validatePlan, offerHash, type ValidationContext } from "@/lib/runtime/validator";
 import { planCapabilityGuide } from "@/lib/runtime/capabilities";
 import { calendarContext, contextBlock, menuContext, rulesAndNotes, todayContext, platformsContext } from "@/lib/agents/context";
-import { drawPreferences } from "@/lib/learning/thompson";
+import { drawPreferences, seedFrom } from "@/lib/learning/thompson";
 import { offerWindowSchema, type OfferWindow } from "@/lib/attribution/offers";
 import { committedBudgetCents } from "@/lib/runtime/approvals";
-import { savePlanVersion, diffPlans } from "@/lib/runtime/plans";
+import { savePlanVersion, diffPlans, StalePlanError } from "@/lib/runtime/plans";
 import { gate } from "@/lib/runtime/policy";
 import { notifyOwner } from "@/lib/notify";
 import { alertDeveloper } from "@/lib/alerts";
@@ -84,7 +84,9 @@ export async function planningPrompt(business: Business, goal: Goal, trigger: st
     rulesAndNotes(business.id),
     platformsContext(business.id),
     calendarContext(business, PLAN_HORIZON_DAYS + 3),
-    drawPreferences(business.id),
+    // Seeded by the café, its day and the trigger: exploration still varies day to day, and a
+    // simulated month (or an eval) can be replayed exactly.
+    drawPreferences(business.id, seedFrom(`${business.name}|${addisDayKey(businessNow(business))}|${trigger}|${extra.errors?.length ?? 0}`)),
   ]);
   const vctx = await buildValidationContext(business, goal);
   const campaigns = await db.campaign.findMany({ where: { goalId: goal.id, status: { in: ["ACTIVE", "PAUSED"] } } });
@@ -139,11 +141,23 @@ export async function planningPrompt(business: Business, goal: Goal, trigger: st
   return { prompt, vctx };
 }
 
-export type PlanOutcome = { status: "pending_approval" | "active" | "invalid"; planId: string; errors?: string[]; warnings?: string[] };
+export type PlanOutcome = { status: "pending_approval" | "active" | "invalid" | "superseded"; planId: string; errors?: string[]; warnings?: string[] };
 
 export async function writePlan(business: Business, goal: Goal, trigger: string, opts: { reason?: string } = {}): Promise<PlanOutcome> {
+  try {
+    return await writePlanInner(business, goal, trigger, opts);
+  } catch (e) {
+    // Another replan for this café saved a version first: this one is dropped (it was based on old facts).
+    if (e instanceof StalePlanError) return { status: "superseded", planId: "", errors: [e.message] };
+    throw e;
+  }
+}
+
+async function writePlanInner(business: Business, goal: Goal, trigger: string, opts: { reason?: string }): Promise<PlanOutcome> {
+  const latestVersion = (await db.plan.findFirst({ where: { goalId: goal.id }, orderBy: { version: "desc" }, select: { version: true } }))?.version ?? 0;
   const previousRow = await db.plan.findFirst({ where: { goalId: goal.id, status: "ACTIVE" }, orderBy: { version: "desc" } });
-  const previous = (previousRow?.data as unknown as Plan) ?? null;
+  // Stored JSON is checked like any other input: a row that isn't a valid plan counts as no plan.
+  const previous: Plan | null = planSchema.safeParse(previousRow?.data).data ?? null;
   let errors: string[] = [];
   let last: { plan: unknown; runId: string } | null = null;
 
@@ -177,6 +191,7 @@ export async function writePlan(business: Business, goal: Goal, trigger: string,
         diff: diffPlans(previous, result.plan),
         attempt,
         agentRunId: runId,
+        expectedLatestVersion: latestVersion,
       });
       const res = await gate({
         business,
@@ -204,6 +219,7 @@ export async function writePlan(business: Business, goal: Goal, trigger: string,
     validationErrors: errors,
     attempt: 2,
     agentRunId: last?.runId ?? null,
+    expectedLatestVersion: latestVersion,
   });
   await notifyOwner(
     business.id,

@@ -1,3 +1,7 @@
+import { classifyHttp, safeFetch, withRetry } from "@/lib/http";
+import { callPlatform } from "@/lib/platforms/guard";
+import { pacer } from "@/lib/telegram/pacer";
+import { AmbiguousCallError } from "@/lib/outbox-errors";
 import { requireEnv } from "@/lib/env";
 
 /**
@@ -27,14 +31,42 @@ export class TelegramError extends Error {
   get isRateLimited(): boolean {
     return this.code === 429;
   }
+  /** Telegram's side, not ours: worth retrying (with care for sends) and counted by the breaker. */
+  get isTransient(): boolean {
+    return this.code === 429 || this.code >= 500;
+  }
 }
+
+/** Methods that create something: never retried after a timeout or 5xx (it may have gone out). */
+const CREATES = /^(send|copy|forward)/;
 
 export interface TelegramTransport {
   call<T = unknown>(method: string, params: Record<string, unknown>, file?: { field: string; data: Uint8Array; filename: string; mime: string }): Promise<T>;
 }
 
 class HttpTransport implements TelegramTransport {
+  /**
+   * Paced (pacer.ts), guarded by the Telegram circuit breaker, and retried only when safe: any
+   * method on a 429 after its retry_after; reads and edits also on 5xx and timeouts. A send that
+   * got a 5xx may have been delivered, so it is reported as ambiguous and the outbox won't repeat it.
+   */
   async call<T>(method: string, params: Record<string, unknown>, file?: { field: string; data: Uint8Array; filename: string; mime: string }): Promise<T> {
+    const idempotent = !CREATES.test(method);
+    if (!idempotent && params.chat_id !== undefined) await pacer.pace(String(params.chat_id));
+    try {
+      return await callPlatform("telegram", () =>
+        withRetry(
+          () => this.once<T>(method, params, file),
+          (e) => (e instanceof TelegramError ? classifyHttp(e.code, e, idempotent, e.retryAfter !== undefined ? e.retryAfter * 1000 : null) : classifyHttp(null, e, idempotent)),
+        ),
+      );
+    } catch (e) {
+      if (!idempotent && e instanceof TelegramError && e.code >= 500) throw new AmbiguousCallError(e.message, e);
+      throw e;
+    }
+  }
+
+  private async once<T>(method: string, params: Record<string, unknown>, file?: { field: string; data: Uint8Array; filename: string; mime: string }): Promise<T> {
     const token = requireEnv("TELEGRAM_BOT_TOKEN", "Telegram");
     const url = `https://api.telegram.org/bot${token}/${method}`;
     let res: Response;
@@ -45,13 +77,13 @@ class HttpTransport implements TelegramTransport {
         form.append(k, typeof v === "object" ? JSON.stringify(v) : String(v));
       }
       form.append(file.field, new Blob([new Uint8Array(file.data)], { type: file.mime }), file.filename);
-      res = await fetch(url, { method: "POST", body: form, signal: AbortSignal.timeout(20_000) });
+      res = await safeFetch(url, { method: "POST", body: form, timeoutMs: 20_000 });
     } else {
-      res = await fetch(url, {
+      res = await safeFetch(url, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(params),
-        signal: AbortSignal.timeout(15_000),
+        timeoutMs: 15_000,
       });
     }
     const body = (await res.json().catch(() => ({ ok: false, description: `HTTP ${res.status}` }))) as {
@@ -66,6 +98,11 @@ class HttpTransport implements TelegramTransport {
     }
     return body.result as T;
   }
+}
+
+/** The real Bot API transport (tests use it with a stubbed fetch). */
+export function httpTransport(): TelegramTransport {
+  return new HttpTransport();
 }
 
 /** Records every call; used by tests and the simulator. */
@@ -132,7 +169,31 @@ export function escapeHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-export async function sendMessage(
+/**
+ * Inside a job (or the processing of an update), every send goes through the outbox under a
+ * deterministic key: the job id plus a fingerprint of the chat and content, plus how many times
+ * that same content was sent in this execution. A retried job finds the message already SENT and
+ * gets the stored result back, so nothing is sent twice. Outside a job (a dashboard click) the
+ * send goes straight out.
+ */
+async function viaOutbox(method: string, chatId: string | number, fingerprintSource: string, send: () => Promise<SentMessage>): Promise<SentMessage> {
+  const { currentContext } = await import("@/lib/context");
+  const ctx = currentContext();
+  if (!ctx?.sends || !ctx.jobId) return send();
+  const { createHash } = await import("node:crypto");
+  const fp = createHash("sha256").update(`${method}|${chatId}|${fingerprintSource}`).digest("hex").slice(0, 20);
+  const n = (ctx.sends.get(fp) ?? 0) + 1;
+  ctx.sends.set(fp, n);
+  const { once } = await import("@/lib/outbox");
+  const res = await once(`tg:job:${ctx.jobId}:${fp}:${n}`, { businessId: ctx.businessId ?? null, kind: "telegram.send", target: String(chatId) }, async () => {
+    const m = await send();
+    return { externalId: String(m.message_id), result: { message_id: m.message_id, chat: { id: m.chat?.id ?? chatId } } };
+  });
+  return (res.result as SentMessage | null) ?? { message_id: 0, chat: { id: chatId } };
+}
+
+/** Send without the outbox (the outbox dispatcher itself uses this). */
+export async function rawSendMessage(
   chatId: string | number,
   text: string,
   opts: { keyboard?: InlineKeyboard; html?: boolean; disablePreview?: boolean; protect?: boolean } = {},
@@ -146,6 +207,14 @@ export async function sendMessage(
     link_preview_options: opts.disablePreview === false ? undefined : { is_disabled: true },
     protect_content: opts.protect,
   });
+}
+
+export async function sendMessage(
+  chatId: string | number,
+  text: string,
+  opts: { keyboard?: InlineKeyboard; html?: boolean; disablePreview?: boolean; protect?: boolean } = {},
+): Promise<SentMessage> {
+  return viaOutbox("sendMessage", chatId, `${text}|${JSON.stringify(opts.keyboard ?? null)}`, () => rawSendMessage(chatId, text, opts));
 }
 
 export async function sendPhoto(
@@ -164,13 +233,21 @@ export async function sendPhoto(
     parse_mode: opts.html ? "HTML" : undefined,
     reply_markup: opts.keyboard,
   };
-  if ("url" in photo) return transport.call<SentMessage>("sendPhoto", { ...params, photo: photo.url });
-  return transport.call<SentMessage>("sendPhoto", params, {
-    field: "photo",
-    data: photo.data,
-    filename: photo.filename,
-    mime: "image/png",
-  });
+  const photoId = "url" in photo ? photo.url : `${photo.filename}:${photo.data.length}`;
+  return viaOutbox("sendPhoto", chatId, `${photoId}|${caption}|${JSON.stringify(opts.keyboard ?? null)}`, () =>
+    "url" in photo
+      ? transport.call<SentMessage>("sendPhoto", { ...params, photo: photo.url })
+      : transport.call<SentMessage>("sendPhoto", params, { field: "photo", data: photo.data, filename: photo.filename, mime: "image/png" }),
+  );
+}
+
+/** A file (the /mydata export). Through the outbox inside a job, like every send. */
+export async function sendDocument(chatId: string | number, file: { data: Uint8Array; filename: string; mime: string }, caption = ""): Promise<SentMessage> {
+  const { createHash } = await import("node:crypto");
+  const digest = createHash("sha256").update(file.data).digest("hex").slice(0, 16);
+  return viaOutbox("sendDocument", chatId, `${file.filename}|${digest}|${caption}`, () =>
+    transport.call<SentMessage>("sendDocument", { chat_id: chatId, caption: caption.slice(0, CAPTION_LIMIT) || undefined }, { field: "document", data: file.data, filename: file.filename, mime: file.mime }),
+  );
 }
 
 export async function editKeyboard(chatId: string | number, messageId: number | string, keyboard?: InlineKeyboard): Promise<void> {
@@ -200,7 +277,7 @@ export async function downloadFile(fileId: string): Promise<{ data: Uint8Array; 
   const file = await transport.call<{ file_path?: string }>("getFile", { file_id: fileId });
   if (!file.file_path) throw new Error("Telegram returned no file path.");
   const token = requireEnv("TELEGRAM_BOT_TOKEN", "Telegram");
-  const res = await fetch(`https://api.telegram.org/file/bot${token}/${file.file_path}`, { signal: AbortSignal.timeout(20_000) });
+  const res = await safeFetch(`https://api.telegram.org/file/bot${token}/${file.file_path}`, { timeoutMs: 20_000 });
   if (!res.ok) throw new Error(`Telegram file download failed: HTTP ${res.status}`);
   return { data: new Uint8Array(await res.arrayBuffer()), path: file.file_path };
 }

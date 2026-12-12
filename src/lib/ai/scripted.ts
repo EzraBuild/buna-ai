@@ -1,5 +1,6 @@
 import { MockLanguageModelV4 } from "ai/test";
 import type { LanguageModel } from "ai";
+import { readDataBlock } from "@/lib/ai/untrusted";
 
 /**
  * A deterministic stand-in for Gemini, used by the unit tests, the CI evals that must run
@@ -405,7 +406,7 @@ export function respond(fullText: string): Json {
     case "broadcast":
       return { text: ctx.language === "am" ? "ሰላም! ዛሬ ከሰዓት በኋላ ይምጡ።" : "Hi! Come see us this afternoon." };
     case "concierge_reply":
-      return concierge(ctx, (/CUSTOMER_MESSAGE[^\n]*\n<<<\n([\s\S]*?)\n>>>/.exec(fullText)?.[1] ?? "").trim());
+      return concierge(ctx, (readDataBlock<string>(fullText, "CUSTOMER_MESSAGE") ?? "").trim());
     case "competitor_summary":
       return { summary: "They are promoting a weekday coffee deal.", offers: [] };
     case "goal_review": {

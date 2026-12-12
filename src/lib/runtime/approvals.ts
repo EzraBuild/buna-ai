@@ -15,19 +15,18 @@ import type { Actor } from "@/lib/runtime/capabilities";
  * One reminder; an important action is never taken without a yes.
  */
 
+/**
+ * Budget already taken by offers: the goal's reserved counter (running offers hold their budget,
+ * ended ones what they spent). With `excludePlanKey`, the running offer being replaced is left out.
+ */
 export async function committedBudgetCents(goalId: string, excludePlanKey?: string | null): Promise<number> {
-  const campaigns = await db.campaign.findMany({ where: { goalId, status: { in: ["ACTIVE", "PAUSED", "PENDING_APPROVAL", "ENDED"] } } });
-  let total = 0;
-  for (const c of campaigns) {
-    // Only the running campaign being replaced is excluded; an ended one keeps what it spent.
-    if (excludePlanKey && c.planKey === excludePlanKey && c.status !== "ENDED") continue;
-    if (c.status === "ENDED") {
-      // An ended campaign keeps only what it actually spent.
-      const spent = await db.redemption.aggregate({ where: { campaignId: c.id }, _sum: { costCents: true } });
-      total += spent._sum.costCents ?? 0;
-    } else total += c.budgetCents;
+  const goal = await db.goal.findUnique({ where: { id: goalId }, select: { reservedCents: true } });
+  let total = goal?.reservedCents ?? 0;
+  if (excludePlanKey) {
+    const running = await db.campaign.findFirst({ where: { goalId, planKey: excludePlanKey, status: { in: ["ACTIVE", "PAUSED", "PENDING_APPROVAL"] } }, select: { budgetCents: true } });
+    if (running) total -= running.budgetCents;
   }
-  return total;
+  return Math.max(0, total);
 }
 
 export async function approvalText(a: Approval): Promise<string> {
@@ -84,9 +83,15 @@ export async function decideApproval(approvalId: string, decision: Decision, by:
   }
   const decidedBy = by.telegramUserId ?? by.userId ?? null;
   if (decision === "approve") {
-    const updated = await db.approval.updateMany({ where: { id: a.id, status: "PENDING" }, data: { status: "APPROVED", decidedAt: now, decidedBy } });
-    if (updated.count === 0) return { ok: false, message: "Already decided." };
-    await enqueue({ type: "approval.execute", key: `approval-exec:${a.id}`, businessId: a.businessId, payload: { approvalId: a.id } });
+    // Atomic: the status flips only from PENDING and before the deadline, and the execute job is
+    // queued in the same transaction. A second tap finds nothing to flip and changes nothing.
+    const approved = await db.$transaction(async (tx) => {
+      const updated = await tx.approval.updateMany({ where: { id: a.id, status: "PENDING", expiresAt: { gt: now } }, data: { status: "APPROVED", decidedAt: now, decidedBy } });
+      if (updated.count === 0) return false;
+      await enqueue({ type: "approval.execute", key: `approval-exec:${a.id}`, businessId: a.businessId, payload: { approvalId: a.id } }, tx);
+      return true;
+    });
+    if (!approved) return { ok: false, message: "Already decided." };
     await clearButtons(a);
     return { ok: true, message: `Approved: ${a.title}. On it.` };
   }
@@ -120,6 +125,7 @@ export async function executeApproval(approvalId: string): Promise<unknown> {
     goalId: a.goalId,
     approvalId: a.id,
   });
+  if (res.duplicate) return res; // another worker is running (or ran) this very action: nothing to report
   if (res.decision === "EXECUTED") {
     if (a.planTaskId) await db.planTask.updateMany({ where: { id: a.planTaskId, status: "WAITING_APPROVAL" }, data: { status: "DONE", result: (res.result ?? null) as object, finishedAt: new Date() } });
   } else {

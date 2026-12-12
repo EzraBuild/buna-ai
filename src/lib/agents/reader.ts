@@ -15,7 +15,7 @@ export const menuItemDraft = z.object({
   name: z.string().describe("Item name in English (transliterate Amharic names, e.g. 'Shiro')"),
   nameAm: z.string().nullable().describe("Item name in Ethiopic script if the menu shows it, else null"),
   category: z.enum(["coffee", "tea", "juice", "soft_drink", "pastry", "breakfast", "lunch", "dinner", "snack", "dessert", "other"]),
-  priceBirr: z.number().nullable().describe("Price in birr exactly as printed; null if you can't read it"),
+  priceBirr: z.number().nonnegative().nullable().describe("Price in birr exactly as printed; null if you can't read it"),
   fastingFriendly: z.boolean().describe("True only if the item has no meat, no dairy, no eggs (Orthodox fasting)"),
   unclear: z.array(z.enum(["name", "price", "category", "fasting"])).describe("Fields you are not sure about"),
 });
@@ -42,6 +42,7 @@ export async function readMenu(input: { businessId: string; image?: FilePart; te
     files: input.image ? [input.image] : undefined,
     schema: menuSchema,
     temperature: 0.1,
+    cache: true,
     inputs: { hasImage: Boolean(input.image), textLength: input.text?.length ?? 0 },
   });
   // Code-side checks on top of the model's own flags.
@@ -85,6 +86,7 @@ export async function transcribeVoice(input: { businessId: string; audio: FilePa
     files: [input.audio],
     schema: voiceSchema,
     temperature: 0,
+    cache: true,
   });
   return output;
 }

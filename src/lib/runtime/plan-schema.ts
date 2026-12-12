@@ -60,7 +60,7 @@ export const campaignPlanSchema = z.object({
   window: offerWindowSchema,
   startDate: z.string().describe("YYYY-MM-DD"),
   endDate: z.string().describe("YYYY-MM-DD"),
-  budgetBirr: z.number().describe("Discount budget for this campaign, in birr"),
+  budgetBirr: z.number().int().nonnegative().describe("Discount budget for this campaign, in whole birr"),
   platforms: z.array(platformEnum),
 });
 

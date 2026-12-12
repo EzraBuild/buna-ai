@@ -3,6 +3,7 @@ import type { Business, Campaign, Customer } from "@/generated/prisma/client";
 import { Prisma } from "@/generated/prisma/client";
 import { randomCode } from "@/lib/crypto";
 import { businessNow } from "@/lib/time";
+import { seedFrom } from "@/lib/learning/thompson";
 import { nextWindowOccurrence, occurrenceLabel, untilLabel, offerWindowSchema, REDEEM_GRACE_MS } from "@/lib/attribution/offers";
 
 /**
@@ -12,6 +13,9 @@ import { nextWindowOccurrence, occurrenceLabel, untilLabel, offerWindowSchema, R
  * - codes are random and unique, checked against the database,
  * - a claim reserves budget, so redeemed + outstanding codes can never cost more than the campaign budget.
  */
+
+/** Claims on one campaign queue on its row lock; give a burst room to wait instead of failing. */
+const TX_OPTS = { maxWait: 20_000, timeout: 30_000 };
 
 export type ClaimResult =
   | { kind: "issued" | "existing"; code: string; offerText: string; when: string; until: string; campaign: Campaign }
@@ -36,7 +40,8 @@ export async function upsertCustomer(business: Business, user: TelegramUserLike,
         telegramUserId,
         firstName: user.first_name ?? null,
         language: user.language_code?.startsWith("am") ? "am" : "en",
-        holdout: Math.random() * 100 < business.holdoutPercent,
+        // A stable draw per café and Telegram account (uniform, reproducible in the simulator).
+        holdout: (seedFrom(`${business.name}|${telegramUserId}`) % 10_000) / 100 < business.holdoutPercent,
         isTest: opts.isTest ?? false,
         firstSeenAt: businessNow(business),
       },
@@ -115,7 +120,7 @@ export async function claimCampaign(
           });
         }
         return { kind: "issued" as const, code, offerText: campaign.offerText!, when: occurrenceLabel(occ, now), until: untilLabel(occ, now), campaign };
-      });
+      }, TX_OPTS);
     } catch (e) {
       // A random code collided with another code at this business: try a new one.
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {

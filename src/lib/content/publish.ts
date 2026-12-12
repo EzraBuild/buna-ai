@@ -7,6 +7,7 @@ import { sendPhoto, deepLink, TelegramError } from "@/lib/telegram/api";
 import { businessNow, addisDayKey, dbDate } from "@/lib/time";
 import { shortId } from "@/lib/crypto";
 import { RetryableError, DeferError } from "@/lib/jobs/queue";
+import { RetryLaterError } from "@/lib/http";
 import type { JobHandler } from "@/lib/jobs/runner";
 import { gate } from "@/lib/runtime/policy";
 
@@ -94,11 +95,25 @@ export async function publishPost(business: Business, postId: string): Promise<R
     let result: { externalId: string; url: string | null };
     const sandbox = process.env.PLATFORM_SANDBOX === "1" && post.platform !== "TELEGRAM" ? sandboxPublisher : null;
     const override = publisherOverride?.[post.platform] ?? sandbox;
-    if (override) result = await override(business, post);
-    else if (post.platform === "TELEGRAM") result = await publishTelegram(business, post);
-    else if (post.platform === "FACEBOOK") result = await (await import("@/lib/platforms/meta")).publishFacebook(business, post);
-    else if (post.platform === "INSTAGRAM") result = await (await import("@/lib/platforms/meta")).publishInstagram(business, post);
-    else result = await (await import("@/lib/platforms/tiktok")).uploadPhotoDraft(business, post);
+    const publish = async (): Promise<{ externalId: string; url: string | null }> => {
+      if (override) return override(business, post);
+      if (post.platform === "TELEGRAM") return publishTelegram(business, post);
+      if (post.platform === "FACEBOOK") return (await import("@/lib/platforms/meta")).publishFacebook(business, post);
+      if (post.platform === "INSTAGRAM") return (await import("@/lib/platforms/meta")).publishInstagram(business, post);
+      return (await import("@/lib/platforms/tiktok")).uploadPhotoDraft(business, post);
+    };
+    if (post.platform === "TELEGRAM") {
+      result = await publish(); // the channel post goes through the outbox inside sendPhoto
+    } else {
+      // At most once: a publish that may have happened (a timeout, a 5xx) is never repeated.
+      const { once } = await import("@/lib/outbox");
+      const sent = await once(`publish:${post.id}`, { businessId: business.id, kind: `publish.${post.platform.toLowerCase()}`, target: post.platform }, async () => {
+        const r = await publish();
+        return { externalId: r.externalId, result: r };
+      });
+      if (sent.uncertain) return publishUncertain(business, post);
+      result = sent.result ?? { externalId: sent.externalId ?? "", url: null };
+    }
     await db.post.update({ where: { id: post.id }, data: { status: "PUBLISHED", publishedAt: businessNow(business), externalId: result.externalId, externalUrl: result.url, lastError: null } });
     return { published: true, ...result };
   } catch (e) {
@@ -106,8 +121,22 @@ export async function publishPost(business: Business, postId: string): Promise<R
   }
 }
 
+/** The platform may or may not have the post: the owner checks before posting it by hand. */
+async function publishUncertain(business: Business, post: Post): Promise<Record<string, unknown>> {
+  const name = post.platform === "TIKTOK" ? "TikTok" : post.platform.charAt(0) + post.platform.slice(1).toLowerCase();
+  await db.post.update({ where: { id: post.id }, data: { lastError: `${name} didn't confirm the post` } });
+  const { makeKit } = await import("@/lib/content/kits");
+  await makeKit(business, post.id, `${name} didn't confirm whether this post went out. Check your ${name} first, and post this by hand only if it isn't there.`);
+  return { uncertain: true, kit: true };
+}
+
 async function handlePublishFailure(business: Business, post: Post, e: unknown): Promise<never> {
   const message = e instanceof Error ? e.message : String(e);
+  // A rate limit or an open breaker isn't a failed attempt: the post waits and the job tries later.
+  if (e instanceof DeferError || e instanceof RetryLaterError) {
+    await db.post.update({ where: { id: post.id }, data: { status: "APPROVED", publishAttempts: { decrement: 1 }, lastError: message.slice(0, 500) } });
+    throw e;
+  }
   const { MetaError, markExpired } = await import("@/lib/platforms/meta");
   const { TikTokError } = await import("@/lib/platforms/tiktok");
   const { makeKit } = await import("@/lib/content/kits");

@@ -41,8 +41,8 @@ const en = {
   ratingLowFollowUp: "Sorry it wasn't great. I've told the owner. Tell me what went wrong if you like, and they'll see it.",
   handoff: "I'm not sure about that, so I've passed your message to the owner. They'll reply here.",
   mydata:
-    "Here's what {cafe} keeps about you:\nName: {name}\nLanguage: {language}\nBirth month: {birthMonth}\nOffers: {consent}\nVisits: {visits}\nCodes claimed: {codes}\n\nSend /delete to delete it all.",
-  deleteConfirm: "This deletes your data at {cafe}: your loyalty card, codes and messages. Are you sure?",
+    "Here's what {cafe} keeps about you:\nName: {name}\nLanguage: {language}\nBirth month: {birthMonth}\nOffers: {consent}\nVisits: {visits}\nCodes: {codes}\nRedemptions: {redemptions}\nLoyalty stamps: {stamps}\nBookings and RSVPs: {bookings}\nRatings: {ratings}\nMessages: {messages}\n\nThe file below has every record, exactly as stored. Send /delete to delete it all.",
+  deleteConfirm: "This deletes your data at {cafe}: your name, loyalty card, codes, bookings, ratings and messages. {cafe} keeps only totals without your name (how many offers were used). It can't be undone. Are you sure?",
   deleteDone: "Done. Your data at {cafe} is deleted.",
   card: "Your {cafe} loyalty card: {number}\nStamps: {stamps} of {goal}\nReward: {reward}\nShow this number at the counter to get a stamp.",
   rewardUnlocked: "You've earned {reward} at {cafe}! Show this message at the counter: reward {number}.",
@@ -53,7 +53,7 @@ const en = {
   // Staff
   redeemOk: "✅ Valid. {offer}. Code {code} is now used.",
   redeemOkStamp: "✅ Valid. {offer}. Code {code} is now used. Stamp added ({stamps} of {goal}).",
-  redeemUsed: "❌ Already used at {time}. Don't accept it.",
+  redeemUsed: "❌ Already redeemed at {time}. Don't accept it.",
   redeemExpired: "❌ Expired: this offer ended {time}. Don't accept it.",
   redeemNotStarted: "❌ Not valid yet: this offer starts {time}.",
   redeemUnknown: "❌ I don't know the code {code}. Check it and send it again.",

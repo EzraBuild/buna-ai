@@ -1,7 +1,9 @@
+import { deleteCustomerData, exportCustomerData } from "@/lib/customers/privacy";
+import { hit, LIMITS } from "@/lib/rate-limit";
 import { db } from "@/lib/db";
 import type { Business, Customer } from "@/generated/prisma/client";
 import type { TgCallback, TgMessage } from "@/lib/telegram/types";
-import { answerCallback, editKeyboard, sendMessage } from "@/lib/telegram/api";
+import { answerCallback, editKeyboard, sendDocument, sendMessage } from "@/lib/telegram/api";
 import { t } from "@/lib/telegram/messages";
 import { upsertCustomer, claimOffer, type ClaimResult } from "@/lib/attribution/claim";
 import { getOrCreateCard } from "@/lib/retention/loyalty";
@@ -65,6 +67,10 @@ export async function handleCustomerStart(msg: TgMessage, param: string, updateK
     return;
   }
 
+  if (!(await hit(`claim:${business.id}:${tgId}`, LIMITS.claim, businessNow(business))).allowed) {
+    await sendMessage(tgId, lang === "am" ? "ብዙ ሙከራዎች። እባክዎ ከጥቂት ደቂቃዎች በኋላ ይሞክሩ።" : "That's a lot of tries. Please wait a few minutes and try again.");
+    return;
+  }
   const result = await claimOffer(business, customer, param);
   await sendClaimResult(business, customer, result);
   if (result.kind === "issued" || result.kind === "existing") await maybeAskConsent(business, customer);
@@ -136,7 +142,8 @@ export async function handleCustomerMessage(business: Business, msg: TgMessage, 
       await sendMessage(chat, t(lang, "stopped", { cafe: business.name }));
       return;
     case "/mydata": {
-      const codes = await db.code.count({ where: { customerId: customer.id } });
+      // Exactly what's stored: a summary, and every record as a JSON file.
+      const data = await exportCustomerData(customer.id);
       await sendMessage(
         chat,
         t(lang, "mydata", {
@@ -146,9 +153,15 @@ export async function handleCustomerMessage(business: Business, msg: TgMessage, 
           birthMonth: customer.birthMonth ? String(customer.birthMonth) : "(not shared)",
           consent: customer.marketingConsent ? "yes" : "no",
           visits: customer.visits,
-          codes,
+          codes: data.codes.length,
+          redemptions: data.redemptions.length,
+          stamps: data.loyaltyCard?.stamps ?? 0,
+          bookings: data.bookings.length + data.rsvps.length,
+          ratings: data.feedback.length,
+          messages: data.conversations.reduce((n, c) => n + c.messages.length, 0),
         }),
       );
+      await sendDocument(chat, { data: new TextEncoder().encode(JSON.stringify(data, null, 2)), filename: `my-data-${business.slug}.json`, mime: "application/json" });
       return;
     }
     case "/delete":
@@ -181,6 +194,11 @@ export async function handleCustomerMessage(business: Business, msg: TgMessage, 
     return;
   }
 
+  // One customer can't flood the Concierge (or the café's model budget).
+  if (!(await hit(`concierge:${business.id}:${customer.telegramUserId}`, LIMITS.concierge, businessNow(business))).allowed) {
+    await sendMessage(chat, lang === "am" ? "ብዙ መልዕክቶች ደርሰውናል። እባክዎ ትንሽ ቆይተው ይጻፉ።" : "You've sent a lot of messages. Please wait a few minutes before the next one.");
+    return;
+  }
   // Customer flows in progress (booking slots, rating comment, birth month) are handled by the Concierge job.
   await enqueue({
     type: "customer.message",
@@ -217,8 +235,12 @@ export async function handleCustomerCallback(business: Business, cb: TgCallback,
     await clearButtons();
     await answerCallback(cb.id);
     if (arg !== "y") return true;
-    await deleteCustomerData(customer.id);
+    const res = await deleteCustomerData(customer.id);
     await sendMessage(tgId, t(lang, "deleteDone", { cafe: business.name }));
+    if (res.upcomingBookings) {
+      const { notifyOwner } = await import("@/lib/notify");
+      await notifyOwner(business.id, `A customer deleted their data, which cancels ${res.upcomingBookings} upcoming booking(s) they had made.`, { kind: "booking_cancelled_privacy" });
+    }
     return true;
   }
 
@@ -243,15 +265,4 @@ export async function handleCustomerCallback(business: Business, cb: TgCallback,
   void updateKey;
   void actorKind;
   return false;
-}
-
-/** /delete: remove the customer's personal data. Redemption counts stay, without the person. */
-export async function deleteCustomerData(customerId: string): Promise<void> {
-  const customer = await db.customer.findUnique({ where: { id: customerId } });
-  if (!customer) return;
-  await db.$transaction([
-    db.redemption.updateMany({ where: { customerId }, data: { customerId: null } }),
-    db.chatContext.deleteMany({ where: { telegramUserId: customer.telegramUserId, businessId: customer.businessId } }),
-    db.customer.delete({ where: { id: customerId } }),
-  ]);
 }

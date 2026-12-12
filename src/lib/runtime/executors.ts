@@ -12,6 +12,7 @@ import { notifyOwner } from "@/lib/notify";
 import { sendMarketing, canMarketTo } from "@/lib/customers/marketing";
 import { deepLink } from "@/lib/telegram/api";
 import { activatePlan } from "@/lib/runtime/plans";
+import { reserveBudget } from "@/lib/runtime/budget";
 
 /**
  * What each external capability does, and the code checks the policy gate runs first.
@@ -67,43 +68,51 @@ registerCapability("create_offer", {
     const r = await offerChecks(ctx, input);
     if (r.errors.length || !r.ev || !r.ev.ok || !r.campaign || !r.goal) throw new Error(r.errors.join(" ") || "Offer check failed");
     const c = r.campaign;
-    const existing = await db.campaign.findFirst({ where: { goalId: r.goal.id, planKey: c.key, status: { in: ["ACTIVE", "PAUSED"] } } });
-    if (existing) return { campaignId: existing.id, reused: true };
+    const goalId = r.goal.id;
+    const ev = r.ev;
+    const budgetCents = r.budgetCents!;
     const start = dayKeyToDate(c.startDate);
     const end = new Date(dayKeyToDate(c.endDate).getTime() + 24 * MS_HOUR - 1);
     const item = await db.menuItem.findUnique({ where: { id: c.offer!.itemId } });
     const baseWord = (item?.name.split(/\s+/)[0] ?? "BUNA").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 12) || "BUNA";
-    let codeWord = baseWord;
-    for (let i = 2; await db.campaign.findFirst({ where: { businessId: ctx.business.id, codeWord, status: "ACTIVE" } }); i++) codeWord = `${baseWord}${i}`;
-    const campaign = await db.campaign.create({
-      data: {
-        businessId: ctx.business.id,
-        goalId: r.goal.id,
-        planId: (input.planId as string | null) ?? null,
-        planKey: c.key,
-        shortCode: shortId(6),
-        name: c.name,
-        workstream: c.workstream,
-        offerType: c.offer!.type,
-        offer: c.offer as Prisma.InputJsonValue,
-        offerText: r.ev.offerText,
-        window: c.window as Prisma.InputJsonValue,
-        startsAt: start,
-        endsAt: end,
-        budgetCents: r.budgetCents!,
-        unitCostCents: r.ev.unitCostCents,
-        maxRedemptions: maxRedemptionsFor(r.budgetCents!, r.ev.unitCostCents),
-        codeWord: c.platforms.includes("TIKTOK") ? codeWord : null,
-        status: "ACTIVE",
-        approvalId: ctx.approvalId,
-      },
-    });
-    const prefix: Record<string, string> = { FACEBOOK: "fb", INSTAGRAM: "ig", TIKTOK: "tt", TELEGRAM: "tg" };
-    for (const p of c.platforms) {
-      if (p === "TELEGRAM") continue; // Telegram channel posts get one link per post, at publishing
-      await db.offerLink.create({ data: { businessId: ctx.business.id, campaignId: campaign.id, platform: p, startParam: `${prefix[p]}_${campaign.shortCode}` } });
-    }
-    return { campaignId: campaign.id, offerText: r.ev.offerText, maxRedemptions: campaign.maxRedemptions };
+    // One transaction: the budget is reserved with a conditional UPDATE and the offer is created,
+    // or neither happens. Concurrent offers queue on the goal row and can't overspend.
+    return db.$transaction(async (tx) => {
+      const existing = await tx.campaign.findFirst({ where: { goalId, planKey: c.key, status: { in: ["ACTIVE", "PAUSED"] } } });
+      if (existing) return { campaignId: existing.id, reused: true };
+      await reserveBudget(tx, goalId, budgetCents);
+      let codeWord = baseWord;
+      for (let i = 2; await tx.campaign.findFirst({ where: { businessId: ctx.business.id, codeWord, status: "ACTIVE" } }); i++) codeWord = `${baseWord}${i}`;
+      const campaign = await tx.campaign.create({
+        data: {
+          businessId: ctx.business.id,
+          goalId,
+          planId: (input.planId as string | null) ?? null,
+          planKey: c.key,
+          shortCode: shortId(6),
+          name: c.name,
+          workstream: c.workstream,
+          offerType: c.offer!.type,
+          offer: c.offer as Prisma.InputJsonValue,
+          offerText: ev.offerText,
+          window: c.window as Prisma.InputJsonValue,
+          startsAt: start,
+          endsAt: end,
+          budgetCents,
+          unitCostCents: ev.unitCostCents,
+          maxRedemptions: maxRedemptionsFor(budgetCents, ev.unitCostCents),
+          codeWord: c.platforms.includes("TIKTOK") ? codeWord : null,
+          status: "ACTIVE",
+          approvalId: ctx.approvalId,
+        },
+      });
+      const prefix: Record<string, string> = { FACEBOOK: "fb", INSTAGRAM: "ig", TIKTOK: "tt", TELEGRAM: "tg" };
+      for (const p of c.platforms) {
+        if (p === "TELEGRAM") continue; // Telegram channel posts get one link per post, at publishing
+        await tx.offerLink.create({ data: { businessId: ctx.business.id, campaignId: campaign.id, platform: p, startParam: `${prefix[p]}_${campaign.shortCode}` } });
+      }
+      return { campaignId: campaign.id, offerText: ev.offerText, maxRedemptions: campaign.maxRedemptions };
+    }, { maxWait: 20_000, timeout: 30_000 });
   },
 });
 

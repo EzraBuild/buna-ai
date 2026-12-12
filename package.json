@@ -10,12 +10,16 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "tokens:rotate": "tsx scripts/rotate-token-key.ts",
+    "check:bundle": "tsx scripts/check-client-bundle.ts",
     "postinstall": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
     "eval": "tsx evals/run.ts",
     "sim": "tsx sim/run.ts",
+    "demo:month": "tsx scripts/demo-reset.ts && tsx sim/run.ts --business demo-cafe --scenario steady --main-db --render",
     "telegram:setup": "tsx scripts/telegram-setup.ts"
   },
   "dependencies": {
@@ -56,6 +60,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "dotenv": "^18.0.10",
+    "embedded-postgres": "^18.7.0-beta.19",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "tailwindcss": "4.3.3",
@@ -66,10 +71,11 @@
   "allowScripts": {
     "prisma@7.10.1": true,
     "@prisma/engines@7.10.1": true,
-    "esbuild@0.28.2": true
+    "esbuild@0.28.2": true,
+    "@embedded-postgres/windows-x64@18.7.0-beta.19": true
   },
   "type": "module",
   "engines": {
-    "node": ">=22.18"
+    "node": "24.x"
   }
 }

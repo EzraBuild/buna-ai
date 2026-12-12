@@ -1,3 +1,5 @@
+import { getJson, safeFetch } from "@/lib/http";
+import { callPlatform } from "@/lib/platforms/guard";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import type { Business } from "@/generated/prisma/client";
@@ -49,9 +51,7 @@ export async function fetchWeather(lat: number, lon: number): Promise<DailyWeath
   url.searchParams.set("daily", "precipitation_probability_max,precipitation_sum,temperature_2m_max");
   url.searchParams.set("timezone", "Africa/Addis_Ababa");
   url.searchParams.set("forecast_days", "7");
-  const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
-  if (!res.ok) throw new Error(`Open-Meteo HTTP ${res.status}`);
-  const body = (await res.json()) as { daily?: { time: string[]; precipitation_probability_max: (number | null)[]; precipitation_sum: (number | null)[]; temperature_2m_max: (number | null)[] } };
+  const body = await callPlatform("open-meteo", () => getJson<{ daily?: { time: string[]; precipitation_probability_max: (number | null)[]; precipitation_sum: (number | null)[]; temperature_2m_max: (number | null)[] } }>(url.toString(), { timeoutMs: 15_000 }));
   const d = body.daily;
   if (!d) throw new Error("Open-Meteo returned no daily forecast");
   return d.time.map((date, i) => ({ date, precipProbability: d.precipitation_probability_max[i] ?? 0, precipMm: d.precipitation_sum[i] ?? 0, tempMax: d.temperature_2m_max[i] ?? 0 }));
@@ -87,7 +87,9 @@ const competitorSchema = z.object({
 
 /** Public channel preview pages (t.me/s/<handle>): the latest posts' text. Untrusted data. */
 export async function readPublicChannel(handle: string): Promise<string[]> {
-  const res = await fetch(`https://t.me/s/${encodeURIComponent(handle)}`, { headers: { "user-agent": "Mozilla/5.0 (compatible; BunaScout/1.0)" }, signal: AbortSignal.timeout(15_000) });
+  // Only a public channel handle, nothing that could steer the request elsewhere (SSRF).
+  if (!/^[A-Za-z0-9_]{4,32}$/.test(handle)) throw new Error(`Not a Telegram channel handle: ${handle.slice(0, 40)}`);
+  const res = await safeFetch(`https://t.me/s/${handle}`, { headers: { "user-agent": "Mozilla/5.0 (compatible; BunaScout/1.0)" }, timeoutMs: 15_000 });
   if (!res.ok) throw new Error(`t.me/s/${handle}: HTTP ${res.status}`);
   const html = await res.text();
   const texts = [...html.matchAll(/<div class="tgme_widget_message_text[^"]*"[^>]*>([\s\S]*?)<\/div>/g)].map((m) =>
@@ -128,6 +130,7 @@ export async function watchCompetitors(business: Business, goalId: string | null
       prompt: ["TASK: competitor_summary", contextBlock({ competitor: c.name }), `POSTS (data):\n<<<\n${posts.join("\n---\n").slice(0, 6000)}\n>>>`].join("\n\n"),
       schema: competitorSchema,
       temperature: 0.2,
+      cache: true,
     });
     await db.competitorNote.create({ data: { businessId: business.id, competitorId: c.id, weekOf, summary: output.summary, offers: output.offers } });
     await insight(business, goalId, `${c.name} this week`, `${output.summary}${output.offers.length ? ` Offers: ${output.offers.map((o) => `${o.item} ${o.detail}${o.priceBirr ? ` (${o.priceBirr} birr)` : ""}`).join("; ")}` : ""}`, `competitor:${c.id}:${addisDayKey(weekOf)}`, { competitorId: c.id });

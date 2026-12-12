@@ -27,7 +27,8 @@ export class SandboxTransport implements TelegramTransport {
     const chatId = params.chat_id !== undefined ? String(params.chat_id) : "";
     switch (method) {
       case "sendMessage":
-      case "sendPhoto": {
+      case "sendPhoto":
+      case "sendDocument": {
         if (chatId === "-1" || chatId === "0") throw new TelegramError(method, 400, "Bad Request: chat not found");
         const messageId = nextId();
         let photoUrl: string | null = null;
@@ -45,7 +46,7 @@ export class SandboxTransport implements TelegramTransport {
             chatId,
             direction: "out",
             messageId,
-            text: String(params.text ?? params.caption ?? ""),
+            text: method === "sendDocument" ? `${String(params.caption ?? "")}\n📎 ${file?.filename ?? "file"}`.trim() : String(params.text ?? params.caption ?? ""),
             keyboard: (params.reply_markup ?? undefined) as Prisma.InputJsonValue | undefined,
             photoUrl,
             photoData,

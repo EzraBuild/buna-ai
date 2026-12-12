@@ -1,3 +1,4 @@
+import { toCents } from "@/lib/money";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import type { Business, Goal, Member } from "@/generated/prisma/client";
@@ -30,7 +31,7 @@ const hiringTurnSchema = z.object({
   window: offerWindowSchema.nullable().describe("When the counted visits happen: weekdays 0-6 (0 Sunday) and 24h hours. Ethiopian clock: '8 ሰዓት' is 14:00, '11 ሰዓት' is 17:00"),
   target: z.number().int().nullable().describe("Proposed or owner-requested number of extra customers"),
   deadline: z.string().nullable().describe("YYYY-MM-DD"),
-  budgetBirr: z.number().nullable().describe("Discount budget in birr"),
+  budgetBirr: z.number().int().nonnegative().nullable().describe("Discount budget in whole birr"),
   dailyCustomersEstimate: z.number().nullable().describe("Owner's rough number of customers in that window on a typical day today"),
   ownerAgrees: z.boolean().describe("True if the owner accepts what you proposed"),
 });
@@ -118,7 +119,7 @@ export function cleanMeasure(business: Business, t: { target?: number | null; de
   let target = prior.target ?? 100;
   if (t.target && Number.isInteger(t.target) && t.target > 0 && t.target <= 5000) target = t.target;
   let budgetCents = prior.budgetCents ?? 300_000;
-  if (t.budgetBirr && t.budgetBirr > 0 && t.budgetBirr <= 200_000) budgetCents = Math.round(t.budgetBirr * 100);
+  if (t.budgetBirr && t.budgetBirr > 0 && t.budgetBirr <= 200_000) budgetCents = toCents(t.budgetBirr);
   return { target, deadline, budgetCents };
 }
 
@@ -221,7 +222,7 @@ export async function agreeMeasure(business: Business, goal: Goal, chatId: Hirin
   const platforms = await platformsContext(business.id);
   const connected = platforms.filter((p) => p.status === "CONNECTED");
   const reading = connected.length
-    ? `I'll read your ${connected.map((p) => p.platform.charAt(0) + p.platform.slice(1).toLowerCase()).join(", ")} for past posts and followers.`
+    ? `I'll read your ${connected.map((p) => PLATFORM_NAME[p.platform] ?? p.platform).join(", ")} for past posts and followers.`
     : "None of your platforms are connected yet, so I'll start from your own estimate.";
   const msg = `Agreed. Now the starting point. ${reading}\nRoughly how many customers do you get ${w.success ? windowLabel(w.data) : "in that window"} on a typical day now?`;
   await db.goal.update({ where: { id: goal.id }, data: { hiringTranscript: transcript(goal, "buna", msg, "BASELINE") } });
@@ -302,6 +303,8 @@ export function goalDayKey(d: Date): string {
  * to where that step began, later answers are cleared, and Buna asks that step's question again.
  * A plan already waiting for approval is withdrawn, since the goal it was written for changed.
  */
+const PLATFORM_NAME: Record<string, string> = { TELEGRAM: "Telegram", FACEBOOK: "Facebook", INSTAGRAM: "Instagram", TIKTOK: "TikTok" };
+
 export async function rewindHiring(business: Business, goal: Goal, to: "WHY" | "MEASURE" | "BASELINE", out: HiringOut): Promise<Goal> {
   if (!["HIRING", "PLANNING"].includes(goal.status)) throw new Error("This goal is already running; changes to it go through the owner's approval.");
   const order = HIRING_STEPS;

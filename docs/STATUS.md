@@ -4,7 +4,110 @@ _Last updated: 12 December 2026._
 
 ## Summary
 
-Every feature in the design is built: all 8 build steps and every Core, Growth and Stretch item in "The marketing job, mapped". Nothing on the cut line was cut. Tests, the eval suite and the simulator run locally and in CI. What's left is account set-up with real keys (Neon, Gemini, Telegram, Google, Meta, TikTok), the Vercel deploy, a live-model eval run, and recording the video.
+Every feature in the design is built: all 8 build steps and every Core, Growth and Stretch item in "The marketing job, mapped". Nothing on the cut line was cut. The production-hardening pass (12 December) is done: every item in the brief is implemented and proved by a test, including eight concurrency proofs on a real Postgres (see "Production hardening audit" and `docs/ENGINEERING.md`). Tests, the integration suite, the eval suite and the simulator run locally and in CI. What's left is account set-up with real keys (Neon, Gemini, Telegram, Google, Meta, TikTok), the Vercel deploy, a live-model eval run, and recording the video.
+
+## Requirements audit
+
+One row per requirement in the assignment brief and per buildable section of DESIGN.md. "Blocked" means it waits on a key, an account or a go-ahead listed under "Not done yet".
+
+| Requirement | Status | Evidence |
+| --- | --- | --- |
+| Free tiers only, no card | Done | DESIGN.md "Dependencies and cost"; `package.json` |
+| At least two free third-party APIs | Done | Gemini (`src/lib/ai`), Telegram Bot API (`src/lib/telegram/api.ts`), Meta Graph and TikTok (`src/lib/platforms`), Open-Meteo (`src/lib/agents/scout.ts`) |
+| Never a wrong price | Done | `src/lib/content/guards.ts`; `tests/never.test.ts` |
+| Never an invented offer | Done | `src/lib/content/guards.ts`, `src/lib/attribution/offers.ts`; `tests/never.test.ts` |
+| Never a redemption lost or counted twice | Done | `src/lib/attribution/redeem.ts`; `tests/never.test.ts`; simulator check "no redemption counted twice" |
+| Never an important action without the owner's OK | Done | `src/lib/runtime/policy.ts`, `capabilities.ts`; `tests/never.test.ts`; simulator check |
+| Never a message to a customer who didn't opt in | Done | `src/lib/retention`, `src/lib/telegram/customer.ts`; `tests/never.test.ts`; eval `growth-winback-consent` |
+| Model output validated with Zod; tiers from code | Done | `src/lib/ai/run.ts`, `src/lib/runtime/capabilities.ts` |
+| Every state defined (empty, loading, error, edge) | Done | `src/app/app/loading.tsx`, `error.tsx`, `Empty` states; `docs/screenshots/after/` |
+| Idempotent jobs; webhook and tick verify secrets | Done | `src/lib/jobs`, `src/lib/outbox.ts`; `tests/jobs.test.ts`, `tests/routes.test.ts`, `tests/integration/` (ENGINEERING.md 1) |
+| Typecheck, lint, tests, evals, simulator, build pass | Done | 145 of 145 tests, 18 of 18 integration tests on a real Postgres, 41 of 41 evals with all launch gates, 8 of 8 scenarios, `next build`, the bundle scan (`docs/EVALS.md`) |
+| Source on GitHub with the README | Blocked | README done; needs a GitHub repo and the go-ahead to push |
+| Live demo on Vercel with a seeded café | Blocked | Seed and `npm run demo:month` ready; needs keys and the go-ahead to deploy |
+| Video, 10–12 minutes | Partial | Script and shot list ready; Ezra records it |
+| DESIGN.md, ENGINEERING.md, EVALS.md, STATUS.md | Done | `docs/` |
+| How Buna works: the goal loop | Done | Hiring flow (`docs/screenshots/after/hire-*`), `sim/scenarios.ts` |
+| The agent team | Done | `src/lib/agents`; Agents screen |
+| Plans, progress and replanning | Done | `src/lib/runtime`, `src/lib/agents/analyst.ts`; `tests/goal-loop.test.ts`; simulator |
+| The marketing job, mapped (Core, Growth, Stretch) | Done | "Done" table below |
+| What the owner sees (Telegram wording) | Done | `src/lib/telegram/messages.ts`, `src/lib/agents/brief.ts`; Telegram sandbox screenshot |
+| Channels | Partial | Telegram done (sandbox locally). Facebook, Instagram and TikTok are built with a sandbox publisher; real accounts are blocked on the Meta and TikTok apps |
+| Measurement: attribution and incrementality | Done | `src/lib/attribution`, `src/lib/analytics/metrics.ts`; Results screen |
+| Learning what works | Done | `src/lib/learning/thompson.ts`; Results "What Buna has learned" |
+| Ethiopian calendar and fasting days | Done | `src/lib/calendar/ethiopian.ts`; `tests/calendar.test.ts`; Goal & plan calendar |
+| Customer concierge | Done | `src/lib/agents/concierge.ts`; `tests/concierge.test.ts`; 12 concierge evals |
+| Keeping customers and growing | Done | `src/lib/retention`; growth evals |
+| Edge cases and failure modes | Done | Simulator scenarios: sold-out, platform revoked, off track, prompt injection, owner says no |
+| Evaluation | Partial | Scripted suite passes; live-model run and judge calibration need the Gemini key and labelled posts |
+| System architecture and reliability | Done | `src/lib/jobs`, `src/app/api/tick`; SLOs, alerts and `/api/health` (ENGINEERING.md 6) |
+| Data model | Done | `prisma/schema.prisma`, `prisma/migrations` |
+| Security and prompt injection | Done | Concierge toolset; customer text as encoded data; injection evals; simulator `prompt-injection`; ENGINEERING.md 3 and 4 |
+| Privacy and compliance | Done | `/mydata` (every record), `/delete` (keeps anonymous totals) in `src/lib/customers/privacy.ts`; `/stop`; rotatable token encryption in `src/lib/crypto.ts`; ENGINEERING.md 7 |
+| Screens | Done | `src/app/app`; `docs/screenshots/after/` |
+| Visual design (redesign brief) | Done | `docs/DESIGN_SYSTEM.md`; `docs/screenshots/after/` |
+
+## Production hardening audit
+
+One row per item in the hardening brief (12 December). Each is explained in `docs/ENGINEERING.md` (section in brackets) with the test that proves it. "Integration" means `tests/integration/`, run on a real Postgres with a real connection pool.
+
+| Item | Status | Proof |
+| --- | --- | --- |
+| **1. Idempotency** | | |
+| Webhook dedupe on `update_id` (unique `processed_updates`), answer 200 fast, slow work queued | Done | [1] `acceptUpdate`; integration "same webhook update three times at once"; `routes.test.ts` |
+| Jobs: unique idempotency key, atomic claim (`UPDATE … RETURNING`, `FOR UPDATE SKIP LOCKED`), lease (`lockedUntil`) | Done | [1] `jobs/queue.ts`; integration "three overlapping ticks run every job once" |
+| Retries: exponential backoff with jitter, max attempts, dead letter to the board and a developer alert | Done | [1] `backoffMs`, `onDead`; integration "retries with backoff, then a dead letter" |
+| Outbox for outside side effects, storing the external id | Done | [1] `outbox.ts` (at most once; uncertain sends never repeated); integration outbox tests; Facebook/Instagram/TikTok publishing through it [5] |
+| Code redemption: one conditional update, "Already redeemed at <time>", unique (customer, campaign) for claims | Done | [1] `redeem.ts`, `claim.ts`; integration "six staff redeem one code at once", "100 customers claim twice at once" |
+| Loyalty stamps unique per redemption | Done | [1] `stamps.redemptionId` unique, row lock in `addStampTx`; `never.test.ts` |
+| Approvals: id in the callback, approving twice does nothing, expired or superseded never run, atomic | Done | [1] `approvals.ts`, `policy.ts`; integration "double-tapped approval", "superseded approval" |
+| Replans one at a time per café (`pg_advisory_xact_lock`), plan version optimistic concurrency, executor skips superseded tasks | Done | [1] `plans.ts`; integration "racing replans" |
+| Seed is idempotent (upserts only) | Done | [1] `prisma/fixtures.ts`; integration "seed twice" |
+| **2. Money and time** | | |
+| Integers (santim) everywhere | Done | [2] `money.ts` (`toCents`); `money-time.test.ts` |
+| Budget reserved in the same transaction with a conditional update; never negative under concurrency | Done | [2] `budget.ts`; integration `money.test.ts` (8 offers at once, 12 racing reservations, CHECK refuses an overdraft) |
+| UTC stored, Addis shown; Ethiopian calendar tested against known dates | Done | [2] `time.ts`, `calendar/ethiopian.ts`; `money-time.test.ts`, `calendar.test.ts` |
+| Unique constraints and foreign keys as the last line of defence | Done | [2] CHECK constraints and unique keys in the migrations |
+| **3. Security** | | |
+| Webhook and tick secrets compared in constant time, else 401 | Done | [3] `safeEqual` (SHA-256 digests); `security.test.ts`, `routes.test.ts` |
+| Zod on every input (API routes, Telegram callback data, form posts) | Done | [3] `validate.ts`, `callback-data.ts`, every server action; `security.test.ts` |
+| Every query scoped by `businessId`, enforced centrally | Done | [3] `tenant.ts` (Prisma extension) used by every dashboard page and action; `security.test.ts` incl. a schema sync test |
+| Owner and staff roles checked against the Telegram id on every action | Done | [3] `router.ts`, `access.ts`; `security.test.ts` "a customer or staff tap does nothing" |
+| Meta and TikTok tokens: AES-256-GCM, key from env, key version for rotation | Done | [3] `crypto.ts`, `tokenKeyVersion`, `npm run tokens:rotate`; `security.test.ts` |
+| Rate limits per Telegram user (claims, Concierge messages) and per café (daily LLM spend) | Done | [3] `rate-limit.ts` (also per staff member for codes); [4] daily token budget; `security.test.ts`, `llm-safety.test.ts` |
+| Security headers and a CSP; secrets out of the client bundle; fetched URLs validated (SSRF) | Done | [3] `security-headers.ts`, `check-client-bundle.ts` (in CI), `http.ts` (`safeFetch`); `security.test.ts` |
+| Env vars validated with Zod at startup, failing fast with a clear message | Done | [3] `env.ts` (`envProblems`), `instrumentation.ts`; `security.test.ts` |
+| **4. LLM safety** | | |
+| Prices never from the model (menu ids, code fills names and prices) | Done | [4] `llm-safety.test.ts` "the Copywriter never writes a price"; `never.test.ts` |
+| Zod on every model output, retried with the errors (2 tries), then a visible failure | Done | [4] `run.ts` (`ModelOutputError`); integration `llm.test.ts` |
+| Timeouts on every model call, a daily token budget per café with a circuit breaker, a fallback model, a cache keyed by a hash of prompt and inputs | Done | [4] `run.ts`, `circuit.ts`; `llm-safety.test.ts` |
+| Prompt version stored per run; fixed settings for eval runs | Done | [4] `agent_runs.promptVersion`, `fixModelSettings(EVAL_SETTINGS)`; `llm-safety.test.ts` |
+| Customer text reaches the Concierge only as data; injection cases in the evals | Done | [4] `untrusted.ts` (JSON-encoded data blocks); 4 injection evals; `llm-safety.test.ts` |
+| **5. Outside APIs** | | |
+| Retry only retryable errors (429, 5xx, timeouts) with backoff, respecting Retry-After | Done | [5] `http.ts` (`withRetry`, `classifyHttp`); `outside-apis.test.ts` |
+| Telegram rate limits with a send queue | Done | [5] `telegram/pacer.ts`; `outside-apis.test.ts` |
+| A circuit breaker per platform | Done | [5] `platforms/guard.ts`; `outside-apis.test.ts` |
+| Expired token detected; the owner gets a reconnect message | Done | [5] `markExpired`, `onPlatformLost`; `outside-apis.test.ts` |
+| A timeout on every fetch | Done | [5] `safeFetch`; a test fails on any raw `fetch(` |
+| **6. Observability** | | |
+| Structured logs with correlation ids (request, job, goal, plan version) | Done | [6] `log.ts`; `observability.test.ts` |
+| A trace per agent run; metrics for job latency and failures; the SLOs in the design | Done | [6] `agent_runs` (+ job and request ids), `metrics.ts`; `observability.test.ts` |
+| Developer alerts on Telegram; `/api/health` | Done | [6] `alerts.ts`, `checkReliability`, `api/health`; `observability.test.ts` |
+| **7. Data and privacy** | | |
+| Prisma migrations committed | Done | [7] `prisma/migrations`; CI checks they match the schema |
+| Indexes for hot queries (jobs by status and run_at, codes, redemptions, claims) | Done | [7] `*_hot_query_indexes`; `data.test.ts` |
+| `/delete` hard-deletes personal data with cascades, keeping anonymous totals | Done | [7] `customers/privacy.ts`; `privacy.test.ts` |
+| `/mydata` returns exactly what's stored | Done | [7] `privacy.test.ts` |
+| **8. Proof in CI** | | |
+| Two concurrent redemptions → one succeeds | Done | integration `idempotency.test.ts` (six at once) |
+| Two overlapping ticks → every job runs once | Done | integration (three ticks, 40 jobs) |
+| Same webhook update twice → processed once | Done | integration (three at once, plus a late redelivery) |
+| Double-tapped approval → the action runs once | Done | integration |
+| Concurrent offers against one budget → never negative | Done | integration `money.test.ts` |
+| Crash mid-job → the lease expires and the job completes once | Done | integration |
+| Model returns a bad schema → retried, then fails visibly | Done | integration `llm.test.ts` |
+| 100 concurrent claims → no errors, no duplicates | Done | integration |
+| A pull request can't merge if they fail | Done | Branch protection on `dev` and `main` requires `test` and `integration`, for admins too (README "CI/CD") |
 
 ## Done
 
@@ -19,6 +122,7 @@ Every feature in the design is built: all 8 build steps and every Core, Growth a
 | 7. Quality | Café simulator with 8 four-week scenarios; 40 eval cases with a rubric judge (live mode) and Cohen's kappa for calibration; tracing of every agent run (prompt version, inputs, steps, tokens, time) on the Agents screen; CI on GitHub Actions. | `sim/`, `evals/`, `.github/workflows/ci.yml` |
 | 8. Retention and privacy | Loyalty card in the bot (stamp on redemption or by card number, reward unlocks itself), ratings with the review link for everyone and low ratings to the owner, win-back (consent, holdout, once a month), birthday-month offers, events with RSVPs, goal review with the next goal and the owner's 1–5 rating, `/mydata`, `/delete`, `/stop`, holdout days and lift from the owner's daily numbers (`/today 45`). | `src/lib/retention`, `src/lib/agents/review.ts`, `src/lib/telegram/customer.ts` |
 | Screens | Today, Goal & plan (calendar with fasting days and holidays, checkpoints, every change and why), Post studio, Results (funnels per platform and post, sales vs discount, lift, learnings), Customers, Agents (board, policy-gate log, traces), Quality, Setup. Read-only demo access for reviewers. | `src/app/app` |
+| Redesign (12 Dec) | New design system shared with Ezra's other products (`docs/DESIGN_SYSTEM.md`): near-black with a light theme, Geist and Geist Mono with Noto Sans Ethiopic, hairlines with crosshair marks, one crema accent. Landing: split screen with an interactive isometric café (pour → posts → customer → code redeemed), five numbered sections, a loop stepper with the real UI for each step, the team with live snippets, guardrails as UI pieces. Auth: split page, every state. Hiring: conversation plus a goal contract that fills in live, edit any answer, signed on plan approval. Dashboard: full width with a slim sidebar, ⌘K search, live indicator and theme toggle; KPI cards, a redemption heatmap, a live agent feed, the plan timeline; sortable, filterable tables on Results, Customers, Agents and Quality. Checked at 1920, 1440, 1024 and 390 px (the narrower widths in same-origin iframes), both themes on the main screens, with a clean console. | `src/app`, `src/components`, `docs/screenshots/after/` |
 
 **Tests:** see `docs/EVALS.md` for the latest numbers (Vitest, the eval suite, the simulator).
 
@@ -26,15 +130,25 @@ Every feature in the design is built: all 8 build steps and every Core, Growth a
 
 | Item | Why | Next step |
 | --- | --- | --- |
-| Live deploy on Vercel | Needs the Neon database URL, the Telegram bot token, Google OAuth and the Gemini key. | Add the keys, `vercel deploy --prod`, `npm run telegram:setup`, cron-job.org job (README "Deploy"). |
+| Live deploy on Vercel | The Vercel project (`buna-ai`, Frankfurt) and the Deploy workflow are ready, with the generated secrets set. Still needed: the Neon database, the Telegram bot token, Google OAuth, the Gemini key, and a Vercel token in GitHub. | README "Deploy (first time)". |
 | Live-model evals | Needs `GEMINI_API_KEY`. The scripted-model evals and all tests pass. | `npm run eval -- --live`, then paste the table into `docs/EVALS.md`. |
 | Facebook, Instagram, TikTok on real accounts | Needs the Meta and TikTok apps and test accounts. Code paths are built and simulated; kits are the fallback. | Connect in Setup → Platforms; verify the TikTok URL prefix. |
 | Judge calibration (kappa ≥ 0.6) | Needs 100 posts labelled by a café owner and Ezra, as the design plans before the pilot. | Label posts, run `kappa()` (`evals/judge.ts`). |
-| The video | Recorded by Ezra. | `docs/VIDEO.md` has the script, shot list and checklist. |
+| The video | Recorded by Ezra. | Record it and add the link to the README. |
+| Merge and release | The pull requests are open on GitHub with CI on each; `dev` and `main` are protected. | Merge into `dev` in order, then the release PR into `main` once the production secrets are in (README "Deploy (first time)"). |
 
 ## Known limitations
 
+- The steady scenario passes in a fresh simulated café (8 of 8 scenarios pass), but played into the seeded demo café (`npm run demo:month`) it ends off track (27 of 90) with three checkpoint replans. The demo café's larger menu changes the scripted plan; the month still shows the replans and the honest "out of reach" note, but it isn't the on-track story. Worth a look before recording.
+- Turbopack's dev server can panic on a stale cache entry (a bundler bug, logged as "task was collected by GC"). Restart `npm run dev` if the page stops loading.
+
 - One shared bot serves every café (see DESIGN.md "Implementation notes").
+- The CSP still allows `'unsafe-inline'` scripts and styles (Next.js inlines its bootstrap). A nonce-based CSP would make every page dynamic; it's a follow-up.
+- Telegram send pacing is per server instance. Broadcasts run inside one job, so they're paced; across instances Telegram's 429 (retried after `retry_after`) is the backstop.
+- Circuit breakers and rate limits live in Postgres, so each guarded call costs one small query. Fine at pilot scale; a cache in front of them is the next step.
+- `/delete` can't reach messages already delivered to the owner's own Telegram (hand-off transcripts).
+- The simulator's Scout calls the real Open-Meteo API and public t.me pages (as in production). A stub would make the simulator fully offline.
+- Simulated months still vary a little between runs (job timing), but the planner's draws are now seeded, so the steady scenario no longer fails by chance (it did about half the time before).
 - Public replies to complaints aren't possible through the APIs used; complaints go to the owner.
 - `npm audit` reports a high-severity advisory in the Prisma CLI's dev tooling (`effect`, via `@prisma/config`); it isn't in the runtime bundle. The fix is a Prisma major version change, so it's left for after the assignment.
 - Local development uses Prisma's PGlite server, which serialises transactions (`DATABASE_POOL_MAX=1`); CI and production use real Postgres.

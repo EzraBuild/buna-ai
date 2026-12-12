@@ -25,6 +25,11 @@ export async function scheduleDuties(business: Business): Promise<number> {
 
   // Offers whose dates have passed end (codes already issued still work until they expire).
   await db.campaign.updateMany({ where: { businessId: business.id, status: { in: ["ACTIVE", "PAUSED"] }, endsAt: { lt: now } }, data: { status: "ENDED" } });
+  // Once their last code can't be redeemed, ended offers give their unspent budget back (once).
+  const { releaseCampaign } = await import("@/lib/runtime/budget");
+  for (const c of await db.campaign.findMany({ where: { businessId: business.id, status: "ENDED", releasedAt: null }, select: { id: true } })) {
+    await releaseCampaign(c.id, now);
+  }
   n += await approvalDuties(business);
   n += await advancePlans(business);
 

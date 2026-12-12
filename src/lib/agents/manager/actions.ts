@@ -51,6 +51,7 @@ export async function handleOwnerAction(business: Business, member: Member, a: O
     case "rv": {
       const rsvp = await db.rsvp.findUnique({ where: { id: a.id }, include: { event: true, customer: true } });
       if (!rsvp || rsvp.businessId !== business.id) return reply("That RSVP isn't available.");
+      if (!rsvp.customer) return reply("That customer deleted their data, so the RSVP no longer applies.");
       await clear();
       const yes = a.action === "y";
       await db.rsvp.update({ where: { id: rsvp.id }, data: { status: yes ? "CONFIRMED" : "DECLINED" } });

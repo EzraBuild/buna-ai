@@ -47,3 +47,9 @@ next-env.d.ts
 # local scratch and eval output
 /.eval-output/
 /docs/*.pdf
+
+# Local working notes: kept on disk, never committed
+AGENTS.md
+CLAUDE.md
+docs/VIDEO.md
+docs/SUBMISSION_EMAIL.md

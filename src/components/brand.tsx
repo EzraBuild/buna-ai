@@ -1,24 +1,30 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
-/** Buna's mark: a roasted coffee bean with a cream seam. Original artwork. */
-export function BeanMark({ className, title = "Buna", light = false }: { className?: string; title?: string; light?: boolean }) {
+/**
+ * Buna's mark: a coffee bean in line art inside a square, drawn in currentColor so it
+ * follows the theme. Original artwork.
+ */
+export function BeanMark({ className, title = "Buna", filled = false }: { className?: string; title?: string; filled?: boolean; light?: boolean }) {
   return (
-    <svg viewBox="0 0 32 32" className={cn("size-7", className)} role="img" aria-label={title || undefined} aria-hidden={title ? undefined : true}>
-      <ellipse cx="16" cy="16" rx="10.5" ry="14" transform="rotate(-28 16 16)" fill={light ? "#f1e6d6" : "#4a2c1d"} />
-      <path d="M10.6 7.8c4.2 3.2 1.4 7.1 4.1 9.6 2.4 2.3 5.6 3 6.8 6.9" fill="none" stroke={light ? "#4a2c1d" : "#f1e6d6"} strokeWidth="2.2" strokeLinecap="round" />
+    <svg viewBox="0 0 24 24" className={cn("size-6", className)} role={title ? "img" : undefined} aria-label={title || undefined} aria-hidden={title ? undefined : true}>
+      <rect x="0.5" y="0.5" width="23" height="23" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1" />
+      <ellipse cx="12" cy="12" rx="5.2" ry="7.4" transform="rotate(-28 12 12)" fill="none" stroke={filled ? "var(--background)" : "currentColor"} strokeWidth="1.4" />
+      <path d="M9.4 6.8c2.3 1.9.6 3.9 2.1 5.3 1.3 1.2 3 1.6 3.6 3.7" fill="none" stroke={filled ? "var(--background)" : "currentColor"} strokeWidth="1.4" strokeLinecap="round" />
     </svg>
   );
 }
 
-export function Logo({ href = "/", className, compact = false, light = false }: { href?: string; className?: string; compact?: boolean; light?: boolean }) {
+export function Logo({ href = "/", className, compact = false }: { href?: string; className?: string; compact?: boolean; light?: boolean }) {
   return (
-    <Link href={href} className={cn("inline-flex items-center gap-2 rounded-md focus-visible:outline-offset-4", className)} aria-label="Buna home">
-      <BeanMark light={light} title="" />
+    <Link href={href} className={cn("inline-flex items-center gap-2 focus-visible:outline-offset-4", className)} aria-label="Buna home">
+      <BeanMark title="" className="size-5" />
       {!compact && (
         <span className="flex items-baseline gap-1.5">
-          <span className={cn("font-heading text-xl font-semibold", light ? "text-cream" : "text-roast")}>Buna</span>
-          <span lang="am" className={cn("text-sm", light ? "text-crema/80" : "text-mocha")}>ቡና</span>
+          <span className="text-[15px] font-medium tracking-tight">Buna</span>
+          <span lang="am" className="text-[13px] text-dim">
+            ቡና
+          </span>
         </span>
       )}
     </Link>
@@ -29,8 +35,8 @@ export function Logo({ href = "/", className, compact = false, light = false }: 
 export function Steam({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 60 80" className={cn("h-20 w-14", className)} aria-hidden>
-      <path d="M18 76c-8-10 8-16 0-28s8-18 0-30" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" opacity=".35" />
-      <path d="M38 76c-8-10 8-16 0-28s8-18 0-30" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" opacity=".2" />
+      <path d="M18 76c-8-10 8-16 0-28s8-18 0-30" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" opacity=".5" />
+      <path d="M38 76c-8-10 8-16 0-28s8-18 0-30" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" opacity=".3" />
     </svg>
   );
 }
