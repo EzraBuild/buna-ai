@@ -99,6 +99,25 @@ export async function hireBack(to: "WHY" | "MEASURE" | "BASELINE"): Promise<Hire
   }
 }
 
+/** Edit the job itself: this brief is set aside (any plan waiting for approval is rejected) and the chat starts again. */
+export async function hireRestart(): Promise<HireResult> {
+  try {
+    const { business } = await requireOwner();
+    const goal = await hiringGoal(business.id);
+    if (!goal) return { ok: false, error: "There's no hiring chat in progress." };
+    const pending = await db.plan.findMany({ where: { goalId: goal.id, status: "PENDING_APPROVAL" } });
+    for (const p of pending) {
+      await db.plan.update({ where: { id: p.id }, data: { status: "REJECTED" } });
+      await db.approval.updateMany({ where: { businessId: business.id, status: "PENDING", payload: { path: ["planId"], equals: p.id } }, data: { status: "REJECTED", changeNote: "The owner started the brief again" } });
+    }
+    await db.goal.update({ where: { id: goal.id }, data: { status: "ABANDONED" } });
+    revalidatePath("/app", "layout");
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
 /** Once the brief is agreed, write the plan right away (instead of waiting for the next tick). */
 async function maybeWritePlan(businessId: string) {
   const goal = await db.goal.findFirst({ where: { businessId, status: "PLANNING" }, orderBy: { createdAt: "desc" } });
