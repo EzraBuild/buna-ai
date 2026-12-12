@@ -7,6 +7,7 @@ import { config } from "dotenv";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 config({ path: ".env.local", quiet: true });
+config({ path: ".vercel/.env.production.local", quiet: true }); // in the deploy job: the production values
 config({ quiet: true });
 
 const SECRET_NAMES = ["BETTER_AUTH_SECRET", "GEMINI_API_KEY", "TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET", "TICK_SECRET", "TOKEN_ENCRYPTION_KEY", "TOKEN_ENCRYPTION_PREVIOUS_KEYS", "DATABASE_URL", "DIRECT_URL", "META_APP_SECRET", "TIKTOK_CLIENT_SECRET", "GOOGLE_CLIENT_SECRET"];

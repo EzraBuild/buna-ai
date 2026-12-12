@@ -1,0 +1,117 @@
+name: Deploy
+
+# Continuous delivery to production (README "CI/CD").
+#   CI passes on main ─► migrate the database ─► build and deploy to Vercel ─► smoke test /api/health
+#                                                                      └─ fails ─► roll back to the last deployment
+# Production changes only through main (a release PR from dev), and only after CI passed on that commit.
+# Vercel's own Git deploys are off (vercel.json), so this is the single path to production.
+#
+# Needs, in the GitHub "production" environment:
+#   secrets  VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID, DATABASE_DIRECT_URL
+#   vars     APP_URL (the production URL, e.g. https://buna-ai.vercel.app)
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One production deploy at a time; a newer one waits instead of cancelling a deploy halfway.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+  VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+
+jobs:
+  deploy:
+    name: Migrate, deploy, smoke test
+    # Manual runs deploy main; automatic runs only after CI succeeded on main.
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: ${{ vars.APP_URL }}
+    steps:
+      - name: Check the deployment settings
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          DATABASE_DIRECT_URL: ${{ secrets.DATABASE_DIRECT_URL }}
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          missing=""
+          for v in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID DATABASE_DIRECT_URL APP_URL; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing in the production environment:$missing (README \"CI/CD\")."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          # The exact commit CI tested.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      # Migrations are additive (expand first, contract later), so the running version keeps
+      # working while the new one deploys.
+      - name: Migrate the database
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_DIRECT_URL }}
+          DIRECT_URL: ${{ secrets.DATABASE_DIRECT_URL }}
+        run: npx prisma migrate deploy
+
+      - name: Build
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          npx vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
+          npx vercel@latest build --prod --token="$VERCEL_TOKEN"
+
+      # Checks the names, and the values pulled from Vercel, of every server secret.
+      - name: No server secrets in the browser bundle
+        run: npm run check:bundle
+
+      - name: Deploy to production
+        id: deploy
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          url=$(npx vercel@latest deploy --prebuilt --prod --token="$VERCEL_TOKEN")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Deployed $url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Smoke test /api/health
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          for i in $(seq 1 12); do
+            code=$(curl -s -o health.json -w "%{http_code}" "$APP_URL/api/health" || true)
+            if [ "$code" = "200" ]; then
+              echo "Health: $(cat health.json)" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Attempt $i: HTTP $code"; sleep 10
+          done
+          echo "::error::$APP_URL/api/health did not answer 200"
+          exit 1
+
+      - name: Roll back
+        if: failure() && steps.deploy.outputs.url != ''
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          npx vercel@latest rollback --yes --token="$VERCEL_TOKEN" && echo "Rolled production back to the previous deployment." >> "$GITHUB_STEP_SUMMARY"

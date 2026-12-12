@@ -107,7 +107,7 @@ One row per item in the hardening brief (12 December). Each is explained in `doc
 | Crash mid-job → the lease expires and the job completes once | Done | integration |
 | Model returns a bad schema → retried, then fails visibly | Done | integration `llm.test.ts` |
 | 100 concurrent claims → no errors, no duplicates | Done | integration |
-| A pull request can't merge if they fail | Partial | CI runs `test` and `integration` on every pull request; marking them as required checks is a GitHub setting (needs the repo) |
+| A pull request can't merge if they fail | Done | Branch protection on `dev` and `main` requires `test` and `integration`, for admins too (README "CI/CD") |
 
 ## Done
 
@@ -130,13 +130,12 @@ One row per item in the hardening brief (12 December). Each is explained in `doc
 
 | Item | Why | Next step |
 | --- | --- | --- |
-| Live deploy on Vercel | Needs the Neon database URL, the Telegram bot token, Google OAuth and the Gemini key. | Add the keys, `vercel deploy --prod`, `npm run telegram:setup`, cron-job.org job (README "Deploy"). |
+| Live deploy on Vercel | The Vercel project (`buna-ai`, Frankfurt) and the Deploy workflow are ready, with the generated secrets set. Still needed: the Neon database, the Telegram bot token, Google OAuth, the Gemini key, and a Vercel token in GitHub. | README "Deploy (first time)". |
 | Live-model evals | Needs `GEMINI_API_KEY`. The scripted-model evals and all tests pass. | `npm run eval -- --live`, then paste the table into `docs/EVALS.md`. |
 | Facebook, Instagram, TikTok on real accounts | Needs the Meta and TikTok apps and test accounts. Code paths are built and simulated; kits are the fallback. | Connect in Setup → Platforms; verify the TikTok URL prefix. |
 | Judge calibration (kappa ≥ 0.6) | Needs 100 posts labelled by a café owner and Ezra, as the design plans before the pilot. | Label posts, run `kappa()` (`evals/judge.ts`). |
 | The video | Recorded by Ezra. | Record it and add the link to the README. |
-| Push and pull requests into `dev` | Every topic is committed locally on its own branch; nothing is pushed (no remote yet, and pushing needs Ezra's go-ahead). | Add the GitHub remote, push, and open one PR per branch into `dev` in order (README "Branches"). |
-| Required checks | Making `test` and `integration` required for `dev` and `main` is a GitHub branch-protection setting. | Settings → Branches → protect `dev` and `main`, require both checks. |
+| Merge and release | The pull requests are open on GitHub with CI on each; `dev` and `main` are protected. | Merge into `dev` in order, then the release PR into `main` once the production secrets are in (README "Deploy (first time)"). |
 
 ## Known limitations
 

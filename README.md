@@ -124,20 +124,53 @@ npm run sim -- --live            # the scenarios with Gemini
 
 The **scripted model** (`src/lib/ai/scripted.ts`) is a deterministic stand-in for Gemini so CI runs without a key. It reads the same prompts and must pass the same validator and checks; live-model quality is measured with `--live`. CI (`.github/workflows/ci.yml`) runs typecheck, lint, tests, the build and the bundle scan, and the integration suite (after checking the migrations match the schema) on every pull request and on pushes to `dev` and `main`, and the evals and simulator on every pull request that touches prompts or agent code (plus the live evals when the `GEMINI_API_KEY` secret is set). Results are stored per prompt version and shown on the **Quality** screen.
 
-## Deploy (Vercel)
+## CI/CD
 
-1. `vercel link`, then add the env vars above to the project (`vercel env add …`), with `APP_URL` and `BETTER_AUTH_URL` set to the production URL.
-2. `vercel deploy --prod`. The build runs `prisma generate`; apply migrations with `npx prisma migrate deploy` against `DIRECT_URL`, then `npm run db:seed`.
-3. `APP_URL=https://<your-app>.vercel.app npm run telegram:setup` sets the webhook (with the secret token) and the bot's commands.
-4. cron-job.org: a job every 5 minutes, `GET https://<your-app>.vercel.app/api/tick`, header `Authorization: Bearer <TICK_SECRET>`, timeout 60 s.
-5. Add the production redirect URIs to Google, Meta and TikTok, and verify the TikTok URL prefix.
-6. Point an uptime monitor at `GET /api/health` (public status; add `Authorization: Bearer <TICK_SECRET>` for the checks, job metrics and SLOs). Set `DEV_ALERT_CHAT_ID` to get developer alerts on Telegram.
-7. Rotating the token encryption key: set the new `TOKEN_ENCRYPTION_KEY` and `TOKEN_ENCRYPTION_KEY_VERSION`, move the old key to `TOKEN_ENCRYPTION_PREVIOUS_KEYS` (`1:<base64>`), then `npm run tokens:rotate`.
-8. To fill the demo café with a simulated month: `npm run demo:month`. It resets the local demo café to its seed, then plays the steady scenario into it with real rendered images (labelled as simulated in the video). It refuses a non-local database unless you pass `--yes`.
+```mermaid
+flowchart LR
+    F[topic branch] -->|PR| D[dev]
+    D -->|release PR| M[main]
+    F -. every PR .-> CI
+    D -. push .-> CI
+    M -. push .-> CI
+    CI{"CI: test · integration · evals"} -->|passes on main| CD
+    subgraph CD [Deploy workflow]
+      MG[migrate database] --> B[build + bundle scan] --> V[deploy to Vercel] --> S{smoke test /api/health}
+    end
+    S -->|fails| R[automatic rollback]
+```
+
+- **Every pull request** runs CI (`.github/workflows/ci.yml`):
+  - **test:** typecheck, lint, the unit and database tests, the production build, and a scan of the browser bundle for server secrets.
+  - **integration:** checks that the committed migrations produce exactly the schema, then runs the concurrency and failure proofs on a real Postgres.
+  - **evals:** when agent or prompt code changes, the eval suite and the eight-scenario simulator.
+- **Branch protection** on `dev` and `main`: changes go in through pull requests only, `test` and `integration` must pass, nobody can force-push, and the rule applies to admins too.
+- **Releases:** a pull request from `dev` to `main`. When CI passes on `main`, the Deploy workflow (`.github/workflows/deploy.yml`) runs on that exact commit:
+  1. migrate the database (migrations only add, so the running version keeps working);
+  2. build with Vercel and scan the bundle again;
+  3. deploy to production;
+  4. smoke-test `/api/health`, rolling back to the previous deployment if it doesn't answer.
+- **One path to production:** Vercel's own Git deploys are off (`vercel.json`). The Vercel preset (Next.js), the region (Frankfurt) and the Node version (24) are set in the repo, not in a dashboard.
+- **Secrets:** runtime secrets live in Vercel (encrypted, write-only). The deploy job reads `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` and `DATABASE_DIRECT_URL` from the GitHub `production` environment, and only `main` can deploy to it. Nothing secret is in the repo, and the server refuses to start in production with a missing or malformed setting.
+
+## Deploy (first time)
+
+1. Create the free services and put their values in Vercel (`vercel env add NAME production --sensitive`): `DATABASE_URL` and `DIRECT_URL` (Neon), `GEMINI_API_KEY`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_USERNAME`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, `DEV_ALERT_CHAT_ID`, `DEMO_OWNER_EMAILS`. The generated secrets (`BETTER_AUTH_SECRET`, `TICK_SECRET`, `TELEGRAM_WEBHOOK_SECRET`, `TOKEN_ENCRYPTION_KEY`) and `APP_URL` are already set.
+2. In the GitHub `production` environment, add the secrets `VERCEL_TOKEN` (Vercel → Account → Tokens) and `DATABASE_DIRECT_URL` (Neon's direct URL).
+3. Merge the release pull request from `dev` into `main`. The Deploy workflow migrates, deploys and smoke-tests. Then seed the demo café once: `DATABASE_URL=<direct url> npm run db:seed`.
+4. `APP_URL=https://buna-ai.vercel.app npm run telegram:setup` sets the bot's webhook (with the secret token) and its commands.
+5. cron-job.org: every 5 minutes, `GET https://buna-ai.vercel.app/api/tick` with the header `Authorization: Bearer <TICK_SECRET>` and a 60 s timeout.
+6. Add the production redirect URIs to Google (`/api/auth/callback/google`), Meta and TikTok.
+7. Point an uptime monitor at `GET /api/health`. With `Authorization: Bearer <TICK_SECRET>` it also returns the checks, job metrics and SLOs. Developer alerts go to `DEV_ALERT_CHAT_ID` on Telegram.
+
+Operations:
+- **Roll back:** `vercel rollback`, or promote an earlier deployment in the Vercel dashboard. The Deploy workflow does this by itself when the smoke test fails.
+- **Rotate the token encryption key:** set the new `TOKEN_ENCRYPTION_KEY` and `TOKEN_ENCRYPTION_KEY_VERSION`, move the old key to `TOKEN_ENCRYPTION_PREVIOUS_KEYS` (`1:<base64>`), then run `npm run tokens:rotate`.
+- **Fill the demo café with a simulated month:** `npm run demo:month`. It resets the local demo café to its seed, then plays the steady scenario into it with real rendered images (labelled as simulated in the video). It refuses a non-local database unless you pass `--yes`.
 
 ## Branches
 
-One branch per topic, each built on the one before. Open the pull requests into `dev` in this order: `feat/design-system`, `feat/landing-redesign`, `feat/hiring-flow-ui`, `feat/dashboard-redesign`, `fix/idempotency`, `fix/money-and-time`, `feat/security-hardening`, `fix/llm-safety`, `fix/outside-apis`, `feat/observability`, `fix/data-privacy`, `fix/deterministic-sampling`, `docs/hardening-audit`. Make `test` and `integration` required checks for `dev` and `main`.
+One branch per topic, each built on the one before. Open the pull requests into `dev` in this order: `feat/design-system`, `feat/landing-redesign`, `feat/hiring-flow-ui`, `feat/dashboard-redesign`, `fix/idempotency`, `fix/money-and-time`, `feat/security-hardening`, `fix/llm-safety`, `fix/outside-apis`, `feat/observability`, `fix/data-privacy`, `fix/deterministic-sampling`, `docs/hardening-audit`, `fix/approval-supersede-race`, `ci/delivery-pipeline`. `test` and `integration` are required checks on `dev` and `main`. Merge with merge commits (not squash), so each branch in the stack keeps its history.
 
 ## Privacy
 
