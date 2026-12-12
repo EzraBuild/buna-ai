@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { db } from "@/lib/db";
 import { requireAccess } from "@/lib/access";
 import { Badge, Card, Empty, PageHeader } from "@/components/base";
 import { DataTable } from "@/components/data-table";
@@ -10,15 +9,15 @@ import { ActivityFeed, FeedHeader } from "../activity";
 const kindTone = (k: string) => (k === "error" ? "bad" : k === "policy" ? "warn" : k === "validation" ? "info" : k === "output" ? "good" : "neutral");
 
 export default async function Agents({ searchParams }: { searchParams: Promise<{ run?: string }> }) {
-  const { business } = await requireAccess();
+  const { business, tdb } = await requireAccess();
   const { run: runId } = await searchParams;
   const [board, runs, actions] = await Promise.all([
-    db.boardItem.findMany({ where: { businessId: business.id }, orderBy: { createdAt: "desc" }, take: 30 }),
-    db.agentRun.findMany({ where: { businessId: business.id }, orderBy: { createdAt: "desc" }, take: 80 }),
-    db.actionLog.findMany({ where: { businessId: business.id }, orderBy: { createdAt: "desc" }, take: 120 }),
+    tdb.boardItem.findMany({ where: { businessId: business.id }, orderBy: { createdAt: "desc" }, take: 30 }),
+    tdb.agentRun.findMany({ where: { businessId: business.id }, orderBy: { createdAt: "desc" }, take: 80 }),
+    tdb.actionLog.findMany({ where: { businessId: business.id }, orderBy: { createdAt: "desc" }, take: 120 }),
   ]);
   const selectedId = runId ?? runs[0]?.id;
-  const selected = selectedId ? await db.agentRun.findFirst({ where: { id: selectedId, businessId: business.id }, include: { steps: { orderBy: { idx: "asc" } } } }) : null;
+  const selected = selectedId ? await tdb.agentRun.findFirst({ where: { id: selectedId, businessId: business.id }, include: { steps: { orderBy: { idx: "asc" } } } }) : null;
 
   return (
     <div className="space-y-4">

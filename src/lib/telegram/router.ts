@@ -1,3 +1,4 @@
+import { parseCallbackData } from "@/lib/telegram/callback-data";
 import { db } from "@/lib/db";
 import type { Business, Member } from "@/generated/prisma/client";
 import { tgUpdate, type TgCallback, type TgChatMemberUpdated, type TgMessage } from "@/lib/telegram/types";
@@ -172,7 +173,13 @@ async function onMyChatMember(u: TgChatMemberUpdated): Promise<void> {
 
 async function onCallback(cb: TgCallback, updateKey: string): Promise<void> {
   const tgId = String(cb.from.id);
-  const data = cb.data ?? "";
+  // Untrusted input: only well-formed data with a known kind goes any further.
+  const parsed = parseCallbackData(cb.data);
+  if (!parsed) {
+    await answerCallback(cb.id, "That button has expired.");
+    return;
+  }
+  const data = parsed.raw;
   const actor = await resolveActor(tgId);
   if (!actor) {
     await answerCallback(cb.id, "Not available.");

@@ -1,4 +1,3 @@
-import { db } from "@/lib/db";
 import { requireAccess } from "@/lib/access";
 import { Badge, Card, Empty, PageHeader, Stat, Table, buttonClass } from "@/components/base";
 import { DataTable } from "@/components/data-table";
@@ -7,22 +6,22 @@ import { booking, closeConversation } from "../actions";
 import { dayTimeLabel, shortDate } from "@/lib/time";
 
 export default async function Customers() {
-  const { business, canEdit } = await requireAccess();
+  const { business, canEdit, tdb } = await requireAccess();
   const [list, conversations, bookings, events, cards, feedback, customerCount, optedIn, returning] = await Promise.all([
-    db.customer.findMany({ where: { businessId: business.id }, orderBy: { createdAt: "desc" }, take: 300, include: { _count: { select: { codes: true } } } }),
-    db.conversation.findMany({
+    tdb.customer.findMany({ where: { businessId: business.id }, orderBy: { createdAt: "desc" }, take: 300, include: { _count: { select: { codes: true } } } }),
+    tdb.conversation.findMany({
       where: { businessId: business.id, kind: "customer", status: { in: ["HANDED_OFF", "OPEN"] } },
       include: { customer: true, messages: { orderBy: { createdAt: "desc" }, take: 6 } },
       orderBy: [{ status: "asc" }, { lastMessageAt: "desc" }],
       take: 20,
     }),
-    db.booking.findMany({ where: { businessId: business.id }, include: { customer: true }, orderBy: { startsAt: "desc" }, take: 20 }),
-    db.event.findMany({ where: { businessId: business.id }, include: { rsvps: { include: { customer: true } } }, orderBy: { startsAt: "desc" }, take: 5 }),
-    db.loyaltyCard.findMany({ where: { businessId: business.id }, include: { customer: true }, orderBy: { updatedAt: "desc" }, take: 20 }),
-    db.feedback.findMany({ where: { businessId: business.id }, include: { customer: true }, orderBy: { createdAt: "desc" }, take: 20 }),
-    db.customer.count({ where: { businessId: business.id } }),
-    db.customer.count({ where: { businessId: business.id, marketingConsent: true } }),
-    db.customer.count({ where: { businessId: business.id, visits: { gte: 2 } } }),
+    tdb.booking.findMany({ where: { businessId: business.id }, include: { customer: true }, orderBy: { startsAt: "desc" }, take: 20 }),
+    tdb.event.findMany({ where: { businessId: business.id }, include: { rsvps: { include: { customer: true } } }, orderBy: { startsAt: "desc" }, take: 5 }),
+    tdb.loyaltyCard.findMany({ where: { businessId: business.id }, include: { customer: true }, orderBy: { updatedAt: "desc" }, take: 20 }),
+    tdb.feedback.findMany({ where: { businessId: business.id }, include: { customer: true }, orderBy: { createdAt: "desc" }, take: 20 }),
+    tdb.customer.count({ where: { businessId: business.id } }),
+    tdb.customer.count({ where: { businessId: business.id, marketingConsent: true } }),
+    tdb.customer.count({ where: { businessId: business.id, visits: { gte: 2 } } }),
   ]);
   const avg = feedback.length ? feedback.reduce((s, f) => s + f.rating, 0) / feedback.length : null;
   const handedOff = conversations.filter((c) => c.status === "HANDED_OFF");

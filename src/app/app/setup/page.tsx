@@ -1,4 +1,3 @@
-import { db } from "@/lib/db";
 import { requireAccess } from "@/lib/access";
 import { env } from "@/lib/env";
 import { Badge, Card, Notice, PageHeader, buttonClass } from "@/components/base";
@@ -23,17 +22,17 @@ import { RunButton } from "@/components/client";
 type Hours = Record<string, { open: string; close: string } | null>;
 
 export default async function SetupPage({ searchParams }: { searchParams: Promise<{ import?: string; connected?: string; error?: string }> }) {
-  const { business, member, canEdit } = await requireAccess();
+  const { business, member, canEdit, tdb } = await requireAccess();
   const sp = await searchParams;
   const [members, menu, voice, accounts, competitors, pendingImport] = await Promise.all([
-    db.member.findMany({ where: { businessId: business.id, active: true, role: { in: ["OWNER", "STAFF"] } }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
-    db.menuItem.findMany({ where: { businessId: business.id }, orderBy: [{ category: "asc" }, { name: "asc" }] }),
-    db.voiceExample.findMany({ where: { businessId: business.id }, orderBy: { createdAt: "desc" }, take: 30 }),
-    db.platformAccount.findMany({ where: { businessId: business.id } }),
-    db.competitor.findMany({ where: { businessId: business.id, active: true } }),
+    tdb.member.findMany({ where: { businessId: business.id, active: true, role: { in: ["OWNER", "STAFF"] } }, orderBy: [{ role: "asc" }, { createdAt: "asc" }] }),
+    tdb.menuItem.findMany({ where: { businessId: business.id }, orderBy: [{ category: "asc" }, { name: "asc" }] }),
+    tdb.voiceExample.findMany({ where: { businessId: business.id }, orderBy: { createdAt: "desc" }, take: 30 }),
+    tdb.platformAccount.findMany({ where: { businessId: business.id } }),
+    tdb.competitor.findMany({ where: { businessId: business.id, active: true } }),
     sp.import
-      ? db.menuImport.findFirst({ where: { id: sp.import, businessId: business.id, status: "READY" } })
-      : db.menuImport.findFirst({ where: { businessId: business.id, status: "READY" }, orderBy: { createdAt: "desc" } }),
+      ? tdb.menuImport.findFirst({ where: { id: sp.import, businessId: business.id, status: "READY" } })
+      : tdb.menuImport.findFirst({ where: { businessId: business.id, status: "READY" }, orderBy: { createdAt: "desc" } }),
   ]);
   const bot = env().TELEGRAM_BOT_USERNAME?.replace(/^@/, "");
   const sandboxPlatforms = process.env.PLATFORM_SANDBOX === "1";

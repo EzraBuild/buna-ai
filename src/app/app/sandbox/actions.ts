@@ -1,5 +1,6 @@
 "use server";
 
+import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { requireOwner } from "@/lib/access";
@@ -59,9 +60,12 @@ export async function setupSandbox(): Promise<Result> {
   }
 }
 
+const personaSchema = z.enum(["owner", "staff", "customer"]);
+
 export async function sandboxSend(persona: Persona, text: string, customerId?: number): Promise<Result> {
   try {
     await guard();
+    z.tuple([personaSchema, z.string().max(4000), z.number().int().positive().optional()]).parse([persona, text, customerId]);
     const id = await personaId(persona, customerId);
     const body = text.trim().slice(0, 2000);
     if (!body) return { ok: false, error: "Type a message first." };
@@ -78,6 +82,7 @@ export async function sandboxSend(persona: Persona, text: string, customerId?: n
 export async function sandboxTap(persona: Persona, data: string, messageId: number, customerId?: number): Promise<Result> {
   try {
     await guard();
+    z.tuple([personaSchema, z.string().max(64), z.number().int(), z.number().int().positive().optional()]).parse([persona, data, messageId, customerId]);
     const id = await personaId(persona, customerId);
     await handleUpdate({ update_id: updateId(), callback_query: { id: String(updateId()), from: { id, first_name: persona }, data, message: { message_id: messageId, date: 0, chat: { id, type: "private" } } } });
     await runQueued();

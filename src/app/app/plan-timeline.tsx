@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+import { tenantDb } from "@/lib/tenant";
 import { Badge } from "@/components/base";
 import { shortDate } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -17,8 +17,8 @@ export const TRIGGER_LABEL: Record<string, string> = {
 const statusTone = (s: string) => (s === "ACTIVE" ? "good" : s === "INVALID" || s === "REJECTED" ? "bad" : s === "PENDING_APPROVAL" ? "warn" : "neutral");
 
 /** Every plan version with what triggered it and the reason, newest first. */
-export async function PlanTimeline({ goalId, limit, showDiff = false }: { goalId: string; limit?: number; showDiff?: boolean }) {
-  const all = await db.plan.findMany({ where: { goalId }, orderBy: { version: "desc" }, select: { id: true, version: true, status: true, trigger: true, reason: true, createdAt: true, diff: true, validationErrors: true } });
+export async function PlanTimeline({ businessId, goalId, limit, showDiff = false }: { businessId: string; goalId: string; limit?: number; showDiff?: boolean }) {
+  const all = await tenantDb(businessId).plan.findMany({ where: { goalId }, orderBy: { version: "desc" }, select: { id: true, version: true, status: true, trigger: true, reason: true, createdAt: true, diff: true, validationErrors: true } });
   if (all.length === 0) return <p className="px-4 py-6 text-[13px] text-muted-foreground">No plan yet. The Manager writes one once the brief is agreed.</p>;
   // Routine extensions of the two-week horizon are folded into one line, so real changes stand out.
   type Row = (typeof all)[number] & { folded?: number; from?: number };

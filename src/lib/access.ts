@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
+import { tenantDb, type TenantDb } from "@/lib/tenant";
 import { requireUser, type SessionUser } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { randomToken } from "@/lib/crypto";
@@ -10,7 +11,8 @@ import type { Business, Member } from "@/generated/prisma/client";
  * The owner signs in with Google and sees only their own business. Every dashboard
  * query is scoped by the business id returned here.
  */
-export type Access = { user: SessionUser; business: Business; member: Member; canEdit: boolean };
+/** `tdb` is the database client scoped to this café (src/lib/tenant.ts): pages and actions use it, never the global client. */
+export type Access = { user: SessionUser; business: Business; member: Member; canEdit: boolean; tdb: TenantDb };
 
 const BIZ_COOKIE = "buna_biz";
 
@@ -47,7 +49,7 @@ export async function getAccess(): Promise<Access | null> {
   const preferred = (await cookies()).get(BIZ_COOKIE)?.value;
   const chosen = memberships.find((m) => m.businessId === preferred) ?? memberships[0];
   const { business, ...member } = chosen;
-  return { user, business, member, canEdit: member.role === "OWNER" };
+  return { user, business, member, canEdit: member.role === "OWNER", tdb: tenantDb(business.id) };
 }
 
 /** For pages: the current business, or the welcome page if the user has none. */

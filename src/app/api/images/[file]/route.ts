@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { db } from "@/lib/db";
 import { renderJpeg, renderPng, type ImageSpec } from "@/lib/content/render";
 
@@ -10,8 +11,9 @@ export const maxDuration = 30;
  */
 export async function GET(_req: Request, ctx: { params: Promise<{ file: string }> }): Promise<Response> {
   const { file } = await ctx.params;
-  const m = /^([a-z0-9]{10,40})\.(jpg|png)$/i.exec(file);
-  if (!m) return new Response("Not found", { status: 404 });
+  const parsed = z.string().regex(/^[a-z0-9]{10,40}\.(jpg|png)$/i).safeParse(file);
+  if (!parsed.success) return new Response("Not found", { status: 404 });
+  const m = /^([a-z0-9]{10,40})\.(jpg|png)$/i.exec(parsed.data)!;
   const post = await db.post.findUnique({ where: { id: m[1] }, select: { image: true, status: true } });
   if (!post?.image || post.status === "SKIPPED") return new Response("Not found", { status: 404 });
   try {

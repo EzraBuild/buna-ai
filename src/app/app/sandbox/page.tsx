@@ -1,4 +1,3 @@
-import { db } from "@/lib/db";
 import { requireAccess } from "@/lib/access";
 import { isSandbox, SANDBOX_CHANNEL_ID, SANDBOX_PERSONAS } from "@/lib/telegram/sandbox";
 import { PageHeader, Notice, buttonClass } from "@/components/base";
@@ -20,7 +19,7 @@ const toMsg = (m: { id: string; direction: string; messageId: number; text: stri
 });
 
 export default async function SandboxPage() {
-  const { business, canEdit } = await requireAccess();
+  const { business, canEdit, tdb } = await requireAccess();
   if (!isSandbox()) {
     return (
       <div>
@@ -29,10 +28,10 @@ export default async function SandboxPage() {
       </div>
     );
   }
-  const owner = await db.member.findFirst({ where: { businessId: business.id, role: "OWNER", telegramUserId: String(SANDBOX_PERSONAS.owner.id) } });
+  const owner = await tdb.member.findFirst({ where: { businessId: business.id, role: "OWNER", telegramUserId: String(SANDBOX_PERSONAS.owner.id) } });
   const ready = Boolean(owner) && business.telegramChannelId === SANDBOX_CHANNEL_ID;
   const chats = [String(SANDBOX_PERSONAS.owner.id), String(SANDBOX_PERSONAS.staff.id), String(SANDBOX_PERSONAS.customer.id), SANDBOX_CHANNEL_ID];
-  const rows = await db.sandboxMessage.findMany({ where: { chatId: { in: chats } }, orderBy: { createdAt: "asc" }, take: 600 });
+  const rows = await tdb.sandboxMessage.findMany({ where: { chatId: { in: chats } }, orderBy: { createdAt: "asc" }, take: 600 });
   const of = (id: string) => rows.filter((r) => r.chatId === id).slice(-80).map(toMsg);
 
   return (

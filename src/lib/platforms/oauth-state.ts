@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { createHmac } from "node:crypto";
 import { requireEnv } from "@/lib/env";
 import { safeEqual } from "@/lib/crypto";
@@ -26,3 +27,11 @@ export function verifyState(state: string | null, platform: OAuthState["platform
     return null;
   }
 }
+
+/** The query string Meta and TikTok send back to the OAuth callbacks. */
+export const oauthCallbackQuery = z.object({
+  state: z.string().max(2048),
+  code: z.string().max(2048).optional(),
+  error: z.string().max(500).optional(),
+  error_description: z.string().max(1000).optional(),
+});

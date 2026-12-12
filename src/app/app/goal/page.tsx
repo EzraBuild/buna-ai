@@ -1,4 +1,3 @@
-import { db } from "@/lib/db";
 import { requireAccess } from "@/lib/access";
 import { Badge, ButtonLink, Card, Empty, Notice, PageHeader, Table } from "@/components/base";
 import { PlanTimeline } from "../plan-timeline";
@@ -14,8 +13,8 @@ const taskLabel = (cap: string, inputs: { postType?: string; platforms?: string[
   cap === "draft_post" ? `${(inputs.postType ?? "post").toLowerCase().replace(/_/g, " ")} post · ${(inputs.platforms ?? []).map((p) => p.toLowerCase()).join(", ")}` : cap.replace(/_/g, " ");
 
 export default async function GoalPage() {
-  const { business } = await requireAccess();
-  const goal = await db.goal.findFirst({ where: { businessId: business.id, status: { not: "ABANDONED" } }, orderBy: { createdAt: "desc" } });
+  const { business, tdb } = await requireAccess();
+  const goal = await tdb.goal.findFirst({ where: { businessId: business.id, status: { not: "ABANDONED" } }, orderBy: { createdAt: "desc" } });
   if (!goal) {
     return (
       <div>
@@ -29,13 +28,13 @@ export default async function GoalPage() {
   const now = businessNow(business);
   const [f, plans, checkpoints, campaigns, cal] = await Promise.all([
     goal.status === "ACTIVE" ? computeForecast(business, goal) : Promise.resolve(null),
-    db.plan.findMany({ where: { goalId: goal.id }, orderBy: { version: "desc" } }),
-    db.checkpoint.findMany({ where: { goalId: goal.id, plan: { status: { in: ["ACTIVE", "PENDING_APPROVAL"] } } }, orderBy: { date: "asc" } }),
-    db.campaign.findMany({ where: { goalId: goal.id }, include: { _count: { select: { codes: true, redemptions: true } } }, orderBy: { startsAt: "asc" } }),
+    tdb.plan.findMany({ where: { goalId: goal.id }, orderBy: { version: "desc" } }),
+    tdb.checkpoint.findMany({ where: { goalId: goal.id, plan: { status: { in: ["ACTIVE", "PENDING_APPROVAL"] } } }, orderBy: { date: "asc" } }),
+    tdb.campaign.findMany({ where: { goalId: goal.id }, include: { _count: { select: { codes: true, redemptions: true } } }, orderBy: { startsAt: "asc" } }),
     calendarContext(business, 14),
   ]);
   const current = plans.find((p) => p.status === "ACTIVE") ?? plans.find((p) => p.status === "PENDING_APPROVAL");
-  const tasks = current ? await db.planTask.findMany({ where: { planId: current.id }, orderBy: { due: "asc" } }) : [];
+  const tasks = current ? await tdb.planTask.findMany({ where: { planId: current.id }, orderBy: { due: "asc" } }) : [];
   const days = Array.from({ length: 14 }, (_, i) => addisDayKey(addDays(now, i)));
   const calMap = new Map(cal.map((c) => [c.date, c]));
   const w = offerWindowSchema.safeParse(goal.window);
@@ -192,7 +191,7 @@ export default async function GoalPage() {
       )}
 
       <Card label="Plan history" title="Every change, and why" description="The plan is typed data. Each version records what changed and the reason. The first plan of every goal waits for your OK." flush>
-        <PlanTimeline goalId={goal.id} showDiff />
+        <PlanTimeline businessId={business.id} goalId={goal.id} showDiff />
       </Card>
     </div>
   );

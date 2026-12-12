@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { db } from "@/lib/db";
 import { requireAccess } from "@/lib/access";
 import { ButtonLink, Empty, PageHeader } from "@/components/base";
 import { offerWindowSchema, windowLabel } from "@/lib/attribution/offers";
@@ -81,10 +80,10 @@ function Contract({ goal, current, ownerName, cafe, editable, planLine }: { goal
 }
 
 export default async function HirePage() {
-  const { business, canEdit, user } = await requireAccess();
+  const { business, canEdit, user, tdb } = await requireAccess();
   const [goal, menuCount] = await Promise.all([
-    db.goal.findFirst({ where: { businessId: business.id, status: { in: ["HIRING", "PLANNING", "ACTIVE"] } }, orderBy: { createdAt: "desc" } }),
-    db.menuItem.count({ where: { businessId: business.id } }),
+    tdb.goal.findFirst({ where: { businessId: business.id, status: { in: ["HIRING", "PLANNING", "ACTIVE"] } }, orderBy: { createdAt: "desc" } }),
+    tdb.menuItem.count({ where: { businessId: business.id } }),
   ]);
   const ownerFirstName = user.name.split(" ")[0] || "there";
 
@@ -114,15 +113,15 @@ export default async function HirePage() {
     } else state = { kind: "answer", step: goal.hiringStep === "BASELINE" ? "BASELINE" : "WHY" };
   } else if (goal?.status === "PLANNING") {
     current = "PLAN";
-    const plan = await db.plan.findFirst({ where: { goalId: goal.id, status: "PENDING_APPROVAL" }, orderBy: { version: "desc" } });
-    const approval = plan ? await db.approval.findFirst({ where: { businessId: business.id, status: "PENDING", payload: { path: ["planId"], equals: plan.id } } }) : null;
+    const plan = await tdb.plan.findFirst({ where: { goalId: goal.id, status: "PENDING_APPROVAL" }, orderBy: { version: "desc" } });
+    const approval = plan ? await tdb.approval.findFirst({ where: { businessId: business.id, status: "PENDING", payload: { path: ["planId"], equals: plan.id } } }) : null;
     const summary = plan ? await planApprovalSummary(plan.id) : null;
     state = { kind: "planning", approvalId: approval?.id ?? null, planSummary: summary ? summary.summary.trim() : null };
     planLine = plan ? `v${plan.version} written · waiting for your OK` : null;
   } else if (goal?.status === "ACTIVE") {
     current = "DONE";
     state = { kind: "active" };
-    const active = await db.plan.findFirst({ where: { goalId: goal.id, status: "ACTIVE" }, orderBy: { version: "desc" }, select: { version: true, hypothesis: true } });
+    const active = await tdb.plan.findFirst({ where: { goalId: goal.id, status: "ACTIVE" }, orderBy: { version: "desc" }, select: { version: true, hypothesis: true } });
     planLine = active ? `v${active.version} running · ${active.hypothesis}` : "approved";
   }
   const stepNo = current === "DONE" ? 5 : STEPS.findIndex((s) => s.key === current) + 1;

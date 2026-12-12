@@ -1,8 +1,8 @@
 "use server";
 
+import { idSchema, parseInput, platformSchema } from "@/lib/validate";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { db } from "@/lib/db";
 import { requireOwner } from "@/lib/access";
 import { randomToken } from "@/lib/crypto";
 import { toCents } from "@/lib/money";
@@ -34,7 +34,7 @@ const detailsSchema = z.object({
 
 export async function saveDetails(_: ActionResult | null, formData: FormData): Promise<ActionResult> {
   try {
-    const { business } = await requireOwner();
+    const { business, tdb } = await requireOwner();
     const d = detailsSchema.parse({
       name: formData.get("name"),
       language: formData.get("language"),
@@ -55,7 +55,7 @@ export async function saveDetails(_: ActionResult | null, formData: FormData): P
       else if (/^\d{2}:\d{2}$/.test(open) && /^\d{2}:\d{2}$/.test(close) && open < close) hours[day] = { open, close };
       else return { ok: false, error: `Check the opening hours for ${day}.` };
     }
-    await db.business.update({
+    await tdb.business.update({
       where: { id: business.id },
       data: {
         name: d.name,
@@ -89,7 +89,7 @@ const settingsSchema = z.object({
 
 export async function saveSettings(_: ActionResult | null, formData: FormData): Promise<ActionResult> {
   try {
-    const { business } = await requireOwner();
+    const { business, tdb } = await requireOwner();
     const s = settingsSchema.parse({
       autonomyLevel: formData.get("autonomyLevel"),
       loyaltyStampsGoal: formData.get("loyaltyStampsGoal"),
@@ -101,7 +101,7 @@ export async function saveSettings(_: ActionResult | null, formData: FormData): 
       maxPartySize: formData.get("maxPartySize"),
     });
     const rules = (business.tableRules ?? {}) as Record<string, unknown>;
-    await db.business.update({
+    await tdb.business.update({
       where: { id: business.id },
       data: {
         autonomyLevel: s.autonomyLevel,
@@ -143,9 +143,9 @@ export async function uploadMenuPhoto(_: ActionResult | null, formData: FormData
 export async function importMenuText(_: ActionResult | null, formData: FormData): Promise<ActionResult> {
   try {
     const { business } = await requireOwner();
-    const text = String(formData.get("text") ?? "").trim();
-    if (text.length < 5) return { ok: false, error: "Paste your menu first." };
-    if (text.length > 8000) return { ok: false, error: "That's too long. Paste up to 8,000 characters." };
+    const parsed = z.string().trim().min(5, "Paste your menu first.").max(8000, "That's too long. Paste up to 8,000 characters.").safeParse(formData.get("text") ?? "");
+    if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+    const text = parsed.data;
     const row = await createMenuImport(business.id, "text", () => readMenu({ businessId: business.id, text }));
     revalidatePath("/app/setup");
     return { ok: true, importId: row.id, message: "Read the menu. Check the items below." };
@@ -155,6 +155,7 @@ export async function importMenuText(_: ActionResult | null, formData: FormData)
 }
 
 export async function saveImport(importId: string, itemsJson: string): Promise<ActionResult> {
+  parseInput(z.tuple([idSchema, z.string().max(200_000)]), [importId, itemsJson]);
   try {
     const { business } = await requireOwner();
     const items = z.array(menuItemDraft).parse(JSON.parse(itemsJson));
@@ -170,8 +171,9 @@ export async function saveImport(importId: string, itemsJson: string): Promise<A
 }
 
 export async function discardImport(importId: string): Promise<ActionResult> {
-  const { business } = await requireOwner();
-  await db.menuImport.updateMany({ where: { id: importId, businessId: business.id }, data: { status: "FAILED", error: "Discarded by the owner" } });
+  parseInput(idSchema, importId, "import");
+  const { business, tdb } = await requireOwner();
+  await tdb.menuImport.updateMany({ where: { id: importId, businessId: business.id }, data: { status: "FAILED", error: "Discarded by the owner" } });
   revalidatePath("/app/setup");
   return { ok: true };
 }
@@ -191,7 +193,7 @@ const itemSchema = z.object({
 
 export async function saveMenuItem(_: ActionResult | null, formData: FormData): Promise<ActionResult> {
   try {
-    const { business } = await requireOwner();
+    const { business, tdb } = await requireOwner();
     const it = itemSchema.parse({
       id: formData.get("id") || undefined,
       name: formData.get("name"),
@@ -217,15 +219,15 @@ export async function saveMenuItem(_: ActionResult | null, formData: FormData): 
       pinned: it.pinned,
     };
     if (it.id) {
-      const before = await db.menuItem.findFirst({ where: { id: it.id, businessId: business.id } });
+      const before = await tdb.menuItem.findFirst({ where: { id: it.id, businessId: business.id } });
       if (!before) return { ok: false, error: "Item not found." };
-      await db.menuItem.update({ where: { id: it.id }, data });
+      await tdb.menuItem.update({ where: { id: it.id }, data });
       // A price change or sell-out pauses or regenerates everything that mentions the item.
       if (before.priceCents !== data.priceCents || before.available !== data.available || before.name !== data.name) {
         await onMenuChanged(business.id, it.id);
       }
     } else {
-      await db.menuItem.create({ data: { ...data, businessId: business.id } });
+      await tdb.menuItem.create({ data: { ...data, businessId: business.id } });
     }
     revalidatePath("/app/setup");
     return { ok: true, message: "Saved." };
@@ -235,10 +237,11 @@ export async function saveMenuItem(_: ActionResult | null, formData: FormData): 
 }
 
 export async function deleteMenuItem(id: string): Promise<ActionResult> {
-  const { business } = await requireOwner();
-  const inUse = await db.campaign.count({ where: { businessId: business.id, status: { in: ["ACTIVE", "PENDING_APPROVAL"] }, offer: { path: ["itemId"], equals: id } } });
+  parseInput(idSchema, id, "menu item");
+  const { business, tdb } = await requireOwner();
+  const inUse = await tdb.campaign.count({ where: { businessId: business.id, status: { in: ["ACTIVE", "PENDING_APPROVAL"] }, offer: { path: ["itemId"], equals: id } } });
   if (inUse) return { ok: false, error: "This item is in a running offer. Mark it sold out instead." };
-  await db.menuItem.deleteMany({ where: { id, businessId: business.id } });
+  await tdb.menuItem.deleteMany({ where: { id, businessId: business.id } });
   await onMenuChanged(business.id, id);
   revalidatePath("/app/setup");
   return { ok: true };
@@ -246,7 +249,7 @@ export async function deleteMenuItem(id: string): Promise<ActionResult> {
 
 export async function addVoiceExamples(_: ActionResult | null, formData: FormData): Promise<ActionResult> {
   try {
-    const { business } = await requireOwner();
+    const { business, tdb } = await requireOwner();
     const text = String(formData.get("posts") ?? "");
     const posts = text
       .split(/\n\s*\n/)
@@ -254,7 +257,7 @@ export async function addVoiceExamples(_: ActionResult | null, formData: FormDat
       .filter((p) => p.length >= 10)
       .slice(0, 20);
     if (posts.length === 0) return { ok: false, error: "Paste at least one past post (separate posts with a blank line)." };
-    await db.voiceExample.createMany({
+    await tdb.voiceExample.createMany({
       data: posts.map((p) => ({ businessId: business.id, text: p.slice(0, 2000), language: /[ሀ-፿]/.test(p) ? ("am" as const) : ("en" as const), source: "PASTE" as const })),
     });
     revalidatePath("/app/setup");
@@ -265,17 +268,18 @@ export async function addVoiceExamples(_: ActionResult | null, formData: FormDat
 }
 
 export async function deleteVoiceExample(id: string): Promise<ActionResult> {
-  const { business } = await requireOwner();
-  await db.voiceExample.deleteMany({ where: { id, businessId: business.id } });
+  parseInput(idSchema, id, "example");
+  const { business, tdb } = await requireOwner();
+  await tdb.voiceExample.deleteMany({ where: { id, businessId: business.id } });
   revalidatePath("/app/setup");
   return { ok: true };
 }
 
 export async function addStaff(_: ActionResult | null, formData: FormData): Promise<ActionResult> {
   try {
-    const { business } = await requireOwner();
+    const { business, tdb } = await requireOwner();
     const name = z.string().trim().min(1).max(60).parse(formData.get("name"));
-    await db.member.create({ data: { businessId: business.id, role: "STAFF", name, linkToken: randomToken() } });
+    await tdb.member.create({ data: { businessId: business.id, role: "STAFF", name, linkToken: randomToken() } });
     revalidatePath("/app/setup");
     return { ok: true, message: `Added ${name}. Send them their link.` };
   } catch (e) {
@@ -284,24 +288,25 @@ export async function addStaff(_: ActionResult | null, formData: FormData): Prom
 }
 
 export async function removeMember(id: string): Promise<ActionResult> {
-  const { business, member } = await requireOwner();
+  parseInput(idSchema, id, "member");
+  const { business, member, tdb } = await requireOwner();
   if (id === member.id) return { ok: false, error: "You can't remove yourself." };
-  await db.member.updateMany({ where: { id, businessId: business.id, role: "STAFF" }, data: { active: false } });
+  await tdb.member.updateMany({ where: { id, businessId: business.id, role: "STAFF" }, data: { active: false } });
   revalidatePath("/app/setup");
   return { ok: true };
 }
 
 /** A fresh link for the owner's own Telegram (e.g. after changing phones). */
 export async function resetOwnerLink(): Promise<ActionResult> {
-  const { member } = await requireOwner();
-  await db.member.update({ where: { id: member.id }, data: { linkToken: randomToken(), telegramUserId: null, linkedAt: null } });
+  const { member, tdb } = await requireOwner();
+  await tdb.member.update({ where: { id: member.id }, data: { linkToken: randomToken(), telegramUserId: null, linkedAt: null } });
   revalidatePath("/app/setup");
   return { ok: true, message: "New link created. Open it on the phone you'll use." };
 }
 
 export async function addCompetitor(_: ActionResult | null, formData: FormData): Promise<ActionResult> {
   try {
-    const { business } = await requireOwner();
+    const { business, tdb } = await requireOwner();
     const name = z.string().trim().min(1).max(60).parse(formData.get("name"));
     const handle = z
       .string()
@@ -309,7 +314,7 @@ export async function addCompetitor(_: ActionResult | null, formData: FormData):
       .transform((h) => h.replace(/^https?:\/\/t\.me\/(s\/)?/, "").replace(/^@/, ""))
       .pipe(z.string().regex(/^[A-Za-z0-9_]{4,64}$/, "Use the channel's public username, e.g. @tomocacoffee"))
       .parse(formData.get("handle"));
-    await db.competitor.create({ data: { businessId: business.id, name, telegramHandle: handle } });
+    await tdb.competitor.create({ data: { businessId: business.id, name, telegramHandle: handle } });
     revalidatePath("/app/setup");
     return { ok: true, message: `Watching @${handle}.` };
   } catch (e) {
@@ -318,15 +323,17 @@ export async function addCompetitor(_: ActionResult | null, formData: FormData):
 }
 
 export async function removeCompetitor(id: string): Promise<ActionResult> {
-  const { business } = await requireOwner();
-  await db.competitor.updateMany({ where: { id, businessId: business.id }, data: { active: false } });
+  parseInput(idSchema, id, "competitor");
+  const { business, tdb } = await requireOwner();
+  await tdb.competitor.updateMany({ where: { id, businessId: business.id }, data: { active: false } });
   revalidatePath("/app/setup");
   return { ok: true };
 }
 
 export async function disconnectPlatform(platform: "FACEBOOK" | "INSTAGRAM" | "TIKTOK"): Promise<ActionResult> {
-  const { business } = await requireOwner();
-  await db.platformAccount.updateMany({
+  parseInput(platformSchema, platform, "platform");
+  const { business, tdb } = await requireOwner();
+  await tdb.platformAccount.updateMany({
     where: { businessId: business.id, platform },
     data: { status: "DISCONNECTED", accessTokenEnc: null, refreshTokenEnc: null, lastError: "Disconnected by the owner" },
   });
@@ -337,8 +344,9 @@ export async function disconnectPlatform(platform: "FACEBOOK" | "INSTAGRAM" | "T
 }
 
 export async function setKitOnly(platform: "FACEBOOK" | "INSTAGRAM" | "TIKTOK"): Promise<ActionResult> {
-  const { business } = await requireOwner();
-  await db.platformAccount.upsert({
+  parseInput(platformSchema, platform, "platform");
+  const { business, tdb } = await requireOwner();
+  await tdb.platformAccount.upsert({
     where: { businessId_platform: { businessId: business.id, platform } },
     create: { businessId: business.id, platform, status: "KIT_ONLY", connectedAt: new Date() },
     update: { status: "KIT_ONLY", lastError: null },
@@ -349,11 +357,12 @@ export async function setKitOnly(platform: "FACEBOOK" | "INSTAGRAM" | "TIKTOK"):
 
 /** PLATFORM_SANDBOX=1 and no Meta/TikTok keys: connect a clearly labelled sandbox account so the flow works end to end. */
 export async function connectSandboxPlatform(platform: "FACEBOOK" | "INSTAGRAM" | "TIKTOK"): Promise<ActionResult> {
-  const { business } = await requireOwner();
+  parseInput(platformSchema, platform, "platform");
+  const { business, tdb } = await requireOwner();
   if (process.env.PLATFORM_SANDBOX !== "1") return { ok: false, error: "Sandbox platforms are off." };
   const names = { FACEBOOK: `${business.name} (sandbox Page)`, INSTAGRAM: `@${business.slug.replace(/-/g, "_")}_sandbox`, TIKTOK: `${business.name} (sandbox TikTok)` };
   const followers = { FACEBOOK: 2400, INSTAGRAM: 1100, TIKTOK: 1500 };
-  await db.platformAccount.upsert({
+  await tdb.platformAccount.upsert({
     where: { businessId_platform: { businessId: business.id, platform } },
     create: { businessId: business.id, platform, status: "CONNECTED", externalId: `sandbox-${platform.toLowerCase()}`, displayName: names[platform], followers: followers[platform], scopes: "sandbox", connectedAt: new Date() },
     update: { status: "CONNECTED", externalId: `sandbox-${platform.toLowerCase()}`, displayName: names[platform], followers: followers[platform], scopes: "sandbox", lastError: null, connectedAt: new Date() },
