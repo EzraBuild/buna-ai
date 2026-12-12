@@ -27,8 +27,8 @@ function Form({
 }) {
   const [state, formAction, pending] = useActionState(action, null);
   return (
-    <form action={formAction} className={className ?? "space-y-3"}>
-      <fieldset disabled={disabled || pending} className="space-y-3">
+    <form action={formAction}>
+      <fieldset disabled={disabled || pending} className={className ?? "space-y-3"}>
         {children}
         <div className="flex items-center gap-3">
           <button className={buttonClass.primary}>{pending ? "Working…" : submit}</button>
@@ -65,6 +65,19 @@ export function ActionButton({ run, label, confirm, className, disabled }: { run
 
 type Hours = Record<string, { open: string; close: string } | null>;
 
+/** A titled group of fields in a form. */
+function Group({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <section className="space-y-3">
+      <div>
+        <h3 className="text-[14px] font-semibold tracking-tight">{title}</h3>
+        {hint && <p className="text-[13px] text-muted-foreground">{hint}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
 export function DetailsForm(props: {
   disabled: boolean;
   b: { name: string; language: string; address: string | null; reviewLink: string | null; avgSpendBirr: number; latitude: number; longitude: number; privacyRegistered: boolean; hours: Hours };
@@ -72,55 +85,61 @@ export function DetailsForm(props: {
   const { b } = props;
   const days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
   return (
-    <Form action={actions.saveDetails} submit="Save details" disabled={props.disabled}>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Café name">
-          <input name="name" defaultValue={b.name} className={inputClass} required />
-        </Field>
-        <Field label="Your language (briefs and approvals)">
-          <select name="language" defaultValue={b.language} className={inputClass}>
-            <option value="en">English</option>
-            <option value="am">አማርኛ</option>
-          </select>
-        </Field>
-        <Field label="Address">
-          <input name="address" defaultValue={b.address ?? ""} className={inputClass} placeholder="Bole, near Edna Mall" />
-        </Field>
+    <Form action={actions.saveDetails} submit="Save details" disabled={props.disabled} className="space-y-6">
+      <Group title="The café">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Café name">
+            <input name="name" defaultValue={b.name} className={inputClass} required />
+          </Field>
+          <Field label="Your language for briefs and approvals">
+            <select name="language" defaultValue={b.language} className={inputClass}>
+              <option value="en">English</option>
+              <option value="am">አማርኛ</option>
+            </select>
+          </Field>
+          <Field label="Address">
+            <input name="address" defaultValue={b.address ?? ""} className={inputClass} placeholder="Bole, near Edna Mall" />
+          </Field>
+          <Field label="Average spend per customer (birr)">
+            <input name="avgSpendBirr" type="number" min={1} defaultValue={b.avgSpendBirr} className={inputClass} />
+          </Field>
+        </div>
         <Field label="Google Maps review link" hint="Everyone who rates a visit gets this link.">
           <input name="reviewLink" defaultValue={b.reviewLink ?? ""} className={inputClass} placeholder="https://g.page/r/…/review" />
         </Field>
-        <Field label="Average spend per customer (birr)" hint="Used to estimate revenue against discount cost.">
-          <input name="avgSpendBirr" type="number" min={1} defaultValue={b.avgSpendBirr} className={inputClass} />
-        </Field>
-        <div className="grid grid-cols-2 gap-2">
-          <Field label="Latitude" hint="For the weather forecast">
+      </Group>
+
+      <Group title="Location" hint="For the weather forecast the Scout reads.">
+        <div className="grid grid-cols-2 gap-4">
+          <Field label="Latitude">
             <input name="latitude" type="number" step="0.0001" defaultValue={b.latitude} className={inputClass} />
           </Field>
           <Field label="Longitude">
             <input name="longitude" type="number" step="0.0001" defaultValue={b.longitude} className={inputClass} />
           </Field>
         </div>
-      </div>
-      <div>
-        <div className="mb-1 text-xs font-medium text-espresso">Opening hours</div>
-        <div className="grid gap-1.5 sm:grid-cols-2">
+      </Group>
+
+      <Group title="Opening hours">
+        <div className="divide-y divide-line border border-line">
           {days.map((d) => (
-            <div key={d} className="flex items-center gap-2 text-sm">
-              <span className="w-10 capitalize text-muted-foreground">{d}</span>
-              <input name={`${d}_open`} type="time" defaultValue={b.hours[d]?.open ?? "07:00"} className={`${inputClass} w-28 py-1`} />
-              <span>–</span>
-              <input name={`${d}_close`} type="time" defaultValue={b.hours[d]?.close ?? "21:00"} className={`${inputClass} w-28 py-1`} />
-              <label className="flex items-center gap-1 text-xs text-muted-foreground">
-                <input type="checkbox" name={`${d}_closed`} defaultChecked={b.hours[d] === null} /> closed
+            <div key={d} className="grid grid-cols-[3rem_minmax(0,1fr)_auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 text-sm">
+              <span className="capitalize text-muted-foreground">{d}</span>
+              <input name={`${d}_open`} type="time" aria-label={`${d} opens`} defaultValue={b.hours[d]?.open ?? "07:00"} className={`${inputClass} py-1.5`} />
+              <span className="text-muted-foreground">to</span>
+              <input name={`${d}_close`} type="time" aria-label={`${d} closes`} defaultValue={b.hours[d]?.close ?? "21:00"} className={`${inputClass} py-1.5`} />
+              <label className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+                <input type="checkbox" name={`${d}_closed`} defaultChecked={b.hours[d] === null} /> Closed
               </label>
             </div>
           ))}
         </div>
-      </div>
-      <label className="flex items-start gap-2 text-sm">
+      </Group>
+
+      <label className="flex items-start gap-3 border border-line p-3 text-sm">
         <input type="checkbox" name="privacyRegistered" defaultChecked={b.privacyRegistered} className="mt-1" />
-        <span>
-          I&apos;ve registered as a data controller with the Ethiopian Communications Authority (Personal Data Protection Proclamation No. 1321/2024).
+        <span className="text-muted-foreground">
+          <span className="font-medium text-foreground">Registered as a data controller</span> with the Ethiopian Communications Authority (Personal Data Protection Proclamation No. 1321/2024).
         </span>
       </label>
     </Form>

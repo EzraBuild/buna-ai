@@ -92,14 +92,14 @@ export function TikTokPreview({ post, handle }: { post: P; handle: string }) {
 export function TelegramPreview({ post, channel }: { post: P; channel: string }) {
   const offer = /2-for-1|% off|Free |2 በ1|ቅናሽ|በነጻ/.test(post.caption);
   return (
-    <figure className="overflow-hidden rounded-xl bg-[#d6e4d6] p-3 shadow-sm" aria-label="Telegram channel preview">
-      <div className="mb-2 text-center text-[11px] font-medium text-[#3f5a3f]">{channel}</div>
-      <div className="max-w-[95%] overflow-hidden rounded-2xl rounded-bl-sm bg-white shadow">
+    <figure className="overflow-hidden border border-line bg-muted p-3" aria-label="Telegram channel preview">
+      <div className="mb-2 text-center text-[11px] font-medium text-muted-foreground">{channel}</div>
+      <div className="max-w-[95%] overflow-hidden rounded-[14px] rounded-bl-[4px] border border-line bg-card">
         <Img post={post} ratio="4 / 5" />
-        <Caption text={post.caption} lines={8} className="px-3 pt-2 text-[13px] leading-snug text-[#0b0b0b]" />
-        <div className="px-3 pb-1.5 text-right text-[10px] text-[#8e8e93]">👁 · 12:00</div>
+        <Caption text={post.caption} lines={8} className="px-3 pt-2 text-[13px] leading-snug text-card-foreground" />
+        <div className="px-3 pb-1.5 text-right text-[10px] text-muted-foreground">👁 · 12:00</div>
       </div>
-      {offer && <div className="mt-1 max-w-[95%] rounded-xl bg-white/70 py-1.5 text-center text-[13px] font-medium text-[#2b7bb9]">{post.language === "am" ? "ኮዴን ስጠኝ" : "Get my code"}</div>}
+      {offer && <div className="mt-1 max-w-[95%] rounded-[8px] border border-line bg-card py-1.5 text-center text-[13px] font-medium text-info">{post.language === "am" ? "ኮዴን ስጠኝ" : "Get my code"}</div>}
     </figure>
   );
 }
