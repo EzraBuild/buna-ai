@@ -89,7 +89,9 @@ describe("Token encryption with key versions", () => {
     expect(decrypt(old)).toBe("page-token-123");
     expect(keyVersionOf(encrypt("x"))).toBe(2);
     const [v, iv, tag, ct] = old.split(".");
-    const flipped = `${v}.${iv}.${tag}.${ct.slice(0, -2)}${ct.endsWith("A") ? "B" : "A"}${ct.slice(-1)}`;
+    // Flip the first ciphertext character: it always changes the decoded bytes (the last one may only
+    // touch padding bits), so the authentication tag must fail.
+    const flipped = `${v}.${iv}.${tag}.${ct[0] === "A" ? "B" : "A"}${ct.slice(1)}`;
     expect(() => decrypt(flipped)).toThrow();
     // Without the old key, an old token can't be read (and says why).
     process.env.TOKEN_ENCRYPTION_PREVIOUS_KEYS = "";
