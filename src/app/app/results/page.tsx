@@ -27,9 +27,9 @@ export default async function Results() {
   const platforms = Object.entries(funnels).filter(([, f]) => f.opens || f.claims || f.redemptions);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <PageHeader eyebrow="Results · all time" title="Results" subtitle="Customers through the door, counted by codes redeemed at the counter." />
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
         <Stat label="Offer opens" value={totals.opens} />
         <Stat label="Codes claimed" value={totals.claims} hint={totals.opens ? `${Math.round((totals.claims / totals.opens) * 100)}% of opens` : undefined} />
         <Stat label="Redeemed" value={totals.redemptions} hint={totals.claims ? `${Math.round((totals.redemptions / totals.claims) * 100)}% of claims` : undefined} />
@@ -41,7 +41,7 @@ export default async function Results() {
           <Empty title="No claims yet">When customers tap an offer link and claim a code, each platform&apos;s funnel appears here.</Empty>
         ) : (
           <>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
               {platforms.map(([p, f]) => (
                 <Funnel key={p} name={platformName(p)} icon={<PlatformGlyph platform={p} className="size-4 text-muted-foreground" />} opens={f.opens} claims={f.claims} redeemed={f.redemptions} extra={<span className="font-mono text-[11px] text-dim">{birr(f.revenueCents)} sales</span>} />
               ))}
@@ -106,7 +106,7 @@ export default async function Results() {
         </div>
       </Card>
 
-      <div className="grid items-start gap-4 xl:grid-cols-2">
+      <div className="grid items-start gap-5 xl:grid-cols-2">
       <Card title="Offers: sales against discount cost" label="Economics">
         {econ.length === 0 ? (
           <p className="text-sm text-muted-foreground">No offers yet.</p>

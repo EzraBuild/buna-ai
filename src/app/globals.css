@@ -75,12 +75,13 @@
   --color-cherry: var(--crema);
   --color-cherry-dark: var(--crema);
 
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
-  --radius-xl: 14px;
-  --radius-2xl: 18px;
-  --radius-3xl: 24px;
+  /* Square corners everywhere (chat bubbles and device previews set their own). */
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+  --radius-3xl: 0px;
 
   --animate-rise: rise 0.3s ease-out both;
   --animate-fade: fade 0.2s ease-out both;
@@ -117,11 +118,11 @@
   }
 }
 
-/* Light (default): a warm off-white page, white cards with a soft edge, one coffee-orange accent. */
+/* Light (default): a warm off-white page, white square cards with L-corners, one coffee-orange accent. */
 :root,
 .light {
   color-scheme: light;
-  --radius: 0.75rem;
+  --radius: 0rem;
   --background: #f5f5f2;
   --foreground: #17171a;
   --card: #ffffff;
@@ -168,7 +169,7 @@
   --sidebar-border: rgb(23 23 26 / 0.08);
   --sidebar-ring: #c4501a;
   --selection: rgb(244 114 48 / 0.22);
-  --shadow-card: 0 1px 2px rgb(23 23 26 / 0.04), 0 2px 8px rgb(23 23 26 / 0.03);
+  --shadow-card: none;
 }
 
 .dark {

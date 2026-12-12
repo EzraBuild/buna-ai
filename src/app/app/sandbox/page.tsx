@@ -35,7 +35,7 @@ export default async function SandboxPage() {
   const of = (id: string) => rows.filter((r) => r.chatId === id).slice(-80).map(toMsg);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <AutoRefresh />
       <PageHeader
         eyebrow="Telegram sandbox · no bot token"
@@ -56,7 +56,7 @@ export default async function SandboxPage() {
           </div>
         </Notice>
       )}
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
         <Phone title="Buna" subtitle={`You, the owner of ${business.name}`} persona="owner" messages={of(chats[0])} placeholder="Tell Buna what you want…" />
         <Phone title="Buna" subtitle="Hanna at the counter (staff)" persona="staff" messages={of(chats[1])} placeholder="Send a code, e.g. K7Q-42" />
         <Phone title={business.name} subtitle="Selam, a customer" persona="customer" messages={of(chats[2])} placeholder="Ask about the menu…" />

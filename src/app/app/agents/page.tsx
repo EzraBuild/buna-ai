@@ -20,10 +20,10 @@ export default async function Agents({ searchParams }: { searchParams: Promise<{
   const selected = selectedId ? await tdb.agentRun.findFirst({ where: { id: selectedId, businessId: business.id }, include: { steps: { orderBy: { idx: "asc" } } } }) : null;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <PageHeader eyebrow={`Agents · ${runs.length} recent runs`} title="Agents" subtitle="One Manager, five specialists. They don't call each other: they post to this board, and the Manager decides." />
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,400px)]">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,400px)]">
         <Card label={`The board · ${board.length}`} title="Insights and hand-offs" flush>
           {board.length === 0 ? (
             <div className="p-4">
@@ -63,7 +63,7 @@ export default async function Agents({ searchParams }: { searchParams: Promise<{
         </section>
       </div>
 
-      <div id="trace" className="grid scroll-mt-16 items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_minmax(0,560px)]">
+      <div id="trace" className="grid scroll-mt-16 items-start gap-5 2xl:grid-cols-[minmax(0,1fr)_minmax(0,560px)]">
         <Card label="Traces" title="Every agent run, step by step" flush>
           <div className="p-3">
             <DataTable
