@@ -29,27 +29,28 @@ const SUGGESTIONS: Record<string, string[]> = {
 
 const am = (t: string) => /[ሀ-፿]/.test(t);
 
-/** Five steps across the top. Done steps are ticked; the current one is marked in crema. */
+/** The hiring step, compact: "Step 3 of 5 · The measure" and five short segments. */
 export function Stepper({ current }: { current: StepKey | "DONE" }) {
   const idx = current === "DONE" ? STEPS.length : STEPS.findIndex((s) => s.key === current);
+  const now = STEPS[idx];
   return (
-    <nav aria-label="Hiring steps">
-      <ol className={cn("grid gap-2 sm:grid-cols-5", idx < STEPS.length ? "grid-cols-6" : "grid-cols-5")}>
-        {STEPS.map((s, i) => {
-          const done = i < idx;
-          const now = i === idx;
-          return (
-            <li key={s.key} aria-current={now ? "step" : undefined} className={cn("relative min-w-0 border px-3 py-2.5", now ? "border-crema/40 bg-crema/[0.06] max-sm:col-span-2" : "border-line bg-card")}>
-              <div className="flex items-center gap-2">
-                <span className={cn("grid size-5 shrink-0 place-items-center font-mono text-[11px] font-semibold", done ? "bg-foreground text-background" : now ? "bg-crema text-crema-foreground" : "bg-muted text-muted-foreground")}>{done ? <Check className="size-3" aria-hidden /> : i + 1}</span>
-                <span className={cn("truncate text-[13px] font-medium", !done && !now && "text-muted-foreground", !now && "max-sm:sr-only")}>{s.label}</span>
-              </div>
-              <div className="mt-1 hidden truncate text-xs text-muted-foreground md:block">{s.hint}</div>
-            </li>
-          );
-        })}
+    <div className="flex items-center gap-3" aria-label="Hiring steps">
+      <span className="text-[13px] text-muted-foreground">
+        {now ? (
+          <>
+            Step {idx + 1} of {STEPS.length} · <span className="font-medium text-foreground">{now.label}</span>
+            <span className="max-md:hidden"> · {now.hint}</span>
+          </>
+        ) : (
+          "All five steps done"
+        )}
+      </span>
+      <ol className="flex gap-1" aria-hidden>
+        {STEPS.map((s, i) => (
+          <li key={s.key} title={s.label} className={cn("h-1 w-5", i < idx ? "bg-foreground" : i === idx ? "bg-crema" : "bg-line-strong")} />
+        ))}
       </ol>
-    </nav>
+    </div>
   );
 }
 
@@ -89,7 +90,7 @@ function Bubble({ e }: { e: Entry }) {
   );
 }
 
-export function HireChat({ entries, state, canEdit, ownerFirstName }: { entries: Entry[]; state: HireState; canEdit: boolean; ownerFirstName: string }) {
+export function HireChat({ entries, state, canEdit, ownerFirstName, current }: { entries: Entry[]; state: HireState; canEdit: boolean; ownerFirstName: string; current: StepKey | "DONE" }) {
   const [text, setText] = useState("");
   const [changing, setChanging] = useState(false);
   const [pending, start] = useTransition();
@@ -178,14 +179,14 @@ export function HireChat({ entries, state, canEdit, ownerFirstName }: { entries:
   const btnSecondary = "inline-flex h-9 items-center rounded-lg border border-line-strong bg-card px-4 text-sm transition-colors hover:bg-accent disabled:opacity-50";
 
   return (
-    <section className="relative flex min-w-0 flex-col border border-line bg-card" aria-label="Conversation with Buna">
+    <section className="relative flex h-full min-h-0 min-w-0 flex-col border border-line bg-card" aria-label="Conversation with Buna">
       <Corners />
-      <div className="flex h-12 items-center justify-between border-b border-line px-5">
-        <span className="text-[15px] font-semibold tracking-tight">Conversation</span>
-        <span className="text-[13px] text-muted-foreground">{pending ? "Buna is typing…" : "Buna · your manager"}</span>
+      <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-line px-5">
+        <span className="text-[15px] font-semibold tracking-tight">{pending ? "Buna is typing…" : "Conversation"}</span>
+        <Stepper current={current} />
       </div>
 
-      <div className="max-h-[62vh] min-h-[320px] flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite">
+      <div className="max-h-[62vh] min-h-[280px] flex-1 space-y-3 overflow-y-auto p-4 xl:max-h-none xl:min-h-0" aria-live="polite">
         {shown.length === 0 && state.kind === "start" && (
           <Bubble e={{ role: "buna", step: "JOB", text: `Hi ${ownerFirstName}, I'm Buna, your new marketing employee. Tell me what you want, in your own words. I'll ask why it matters, we'll agree how to measure it, and I'll check where you are today before I write a plan.` }} />
         )}
@@ -205,7 +206,7 @@ export function HireChat({ entries, state, canEdit, ownerFirstName }: { entries:
         <div ref={end} />
       </div>
 
-      <div className="space-y-3 border-t border-line p-4">
+      <div className="shrink-0 space-y-3 border-t border-line p-4">
         {error && (
           <p role="alert" className="rounded-xl border border-l-[3px] border-line border-l-bad bg-bad/[0.07] px-3 py-2 text-[13px]">
             {error}
@@ -273,7 +274,7 @@ export function HireChat({ entries, state, canEdit, ownerFirstName }: { entries:
                 <Loader2 className="size-3.5 animate-spin" aria-hidden /> Writing the plan and checking it against your menu, budget and the calendar…
               </p>
             ) : state.planSummary ? (
-              <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap border border-line bg-background p-3 font-mono text-[12px] leading-relaxed text-muted-foreground">{state.planSummary}</pre>
+              <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap border border-line bg-background p-3 font-mono text-[12px] leading-relaxed text-muted-foreground">{state.planSummary}</pre>
             ) : (
               <p className="text-[13px] text-muted-foreground">The Manager is writing the plan and checking it against your menu, budget and the calendar.</p>
             )}

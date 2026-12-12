@@ -1,5 +1,6 @@
 import { requireAccess } from "@/lib/access";
-import { Badge, Card, Empty, PageHeader, Stat, Table } from "@/components/base";
+import { Badge, Card, Corners, Empty, PageHeader, Table } from "@/components/base";
+import { Drawer } from "@/components/drawer";
 import { DataTable } from "@/components/data-table";
 import { shortDate, dayTimeLabel } from "@/lib/time";
 
@@ -19,18 +20,62 @@ export default async function Quality() {
   const editRate = approved + skipped ? (edited + skipped) / (approved + skipped) : null;
   const latest = evals[0];
   const latestSummary = (latest?.summary ?? {}) as Summary;
+  // The newest run of each scenario.
+  const latestSims = [...new Map(sims.map((x) => [x.scenario, x])).values()];
+  const drawerBtn = "text-[13px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline";
+  const signals: [string, string | number, string | undefined, boolean?][] = [
+    ["Posts approved", approved, undefined],
+    ["Edit or skip rate", editRate === null ? "-" : `${Math.round(editRate * 100)}%`, "Rising means the Copywriter is drifting", editRate !== null && editRate > 0.3],
+    ["Concierge handoffs", handoffs, conversations ? `${Math.round((handoffs / conversations) * 100)}% of conversations` : undefined],
+    ["Autonomy level", business.autonomyLevel, `${business.approvedStreak} approved in a row`],
+  ];
   return (
     <div className="space-y-5">
-      <PageHeader eyebrow="Quality · evals and simulator" title="Quality" subtitle="Each agent has its own test set; a change that lowers a score doesn't ship. Live signals come from your edits and the Concierge's handoffs." />
-      <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
-        <Stat label="Posts approved" value={approved} />
-        <Stat label="Edit or skip rate" value={editRate === null ? "-" : `${Math.round(editRate * 100)}%`} hint="rising = the Copywriter is drifting" tone={editRate !== null && editRate > 0.3 ? "warn" : undefined} />
-        <Stat label="Concierge handoffs" value={handoffs} hint={conversations ? `${Math.round((handoffs / conversations) * 100)}% of conversations` : undefined} />
-        <Stat label="Autonomy level" value={business.autonomyLevel} hint={`${business.approvedStreak} approved in a row`} />
-      </div>
+      <PageHeader
+        title="Quality"
+        info="Each agent has its own test set, and CI runs it on every pull request: a change that lowers a score doesn't ship. The simulator runs four weeks per scenario against the never-happen rules. Live signals come from your edits and the Concierge's handoffs."
+      />
+      <section aria-label="Live signals" className="relative grid grid-cols-2 border border-line bg-card xl:grid-cols-4">
+        <Corners />
+        {signals.map(([label, value, hint, warn], i) => (
+          <div key={label} className={`min-w-0 p-5 ${i % 2 ? "border-l border-line" : ""} ${i >= 2 ? "max-xl:border-t max-xl:border-line xl:border-l" : ""}`}>
+            <div className="text-[13px] text-muted-foreground">{label}</div>
+            <div className={`mt-1.5 text-[26px] font-semibold leading-none tracking-tight tabular-nums ${warn ? "text-warn" : ""}`}>{value}</div>
+            {hint && <div className="mt-1.5 truncate text-[12px] text-muted-foreground">{hint}</div>}
+          </div>
+        ))}
+      </section>
 
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <Card label="Latest eval run" title={latest ? `${latest.suite} · ${latest.model}` : "No eval runs stored yet"} action={latest && <Badge tone={latest.passed ? "good" : "bad"}>{latest.passed ? "passed" : "failed"}</Badge>}>
+      <div className="grid items-stretch gap-5 xl:grid-cols-2">
+        <Card
+          className="h-full"
+          title="Evals"
+          description={latest ? `Latest run · ${latest.suite} · ${latest.model}` : "No eval runs stored yet"}
+          action={
+            <span className="flex items-center gap-3">
+              {latest && <Badge tone={latest.passed ? "good" : "bad"}>{latest.passed ? "passed" : "failed"}</Badge>}
+              <Drawer title="Eval history" description="Each run is stored with its prompt versions, so a regression points at the change that caused it." trigger={`History · ${evals.length}`} triggerClassName={drawerBtn}>
+                {evals.length === 0 ? (
+            <p className="px-4 py-6 text-[13px] text-muted-foreground">Each run is stored with its prompt versions, so a regression points at the change that caused it.</p>
+          ) : (
+            <Table head={["When", "Suite", "Model", "Result", "Commit"]} className="border-0">
+              {evals.map((e) => (
+                <tr key={e.id}>
+                  <td className="font-mono text-[12px]">{shortDate(e.createdAt)}</td>
+                  <td>{e.suite}</td>
+                  <td className="font-mono text-[12px] text-muted-foreground">{e.model}</td>
+                  <td>
+                    <Badge tone={e.passed ? "good" : "bad"}>{e.passed ? "passed" : "failed"}</Badge>
+                  </td>
+                  <td className="font-mono text-[12px] text-dim">{e.gitSha ? e.gitSha.slice(0, 7) : "-"}</td>
+                </tr>
+              ))}
+            </Table>
+          )}
+              </Drawer>
+            </span>
+          }
+        >
           {!latest ? (
             <Empty title="Run the eval suite">
               Run <code className="font-mono text-[12px]">npm run eval</code>. CI runs it on every pull request that touches prompts or agent code.
@@ -64,29 +109,14 @@ export default async function Quality() {
             </>
           )}
         </Card>
-        <Card label={`Eval history · ${evals.length}`} title="Per prompt version" flush>
-          {evals.length === 0 ? (
-            <p className="px-4 py-6 text-[13px] text-muted-foreground">Each run is stored with its prompt versions, so a regression points at the change that caused it.</p>
-          ) : (
-            <Table head={["When", "Suite", "Model", "Result", "Commit"]} className="border-0">
-              {evals.map((e) => (
-                <tr key={e.id}>
-                  <td className="font-mono text-[12px]">{shortDate(e.createdAt)}</td>
-                  <td>{e.suite}</td>
-                  <td className="font-mono text-[12px] text-muted-foreground">{e.model}</td>
-                  <td>
-                    <Badge tone={e.passed ? "good" : "bad"}>{e.passed ? "passed" : "failed"}</Badge>
-                  </td>
-                  <td className="font-mono text-[12px] text-dim">{e.gitSha ? e.gitSha.slice(0, 7) : "-"}</td>
-                </tr>
-              ))}
-            </Table>
-          )}
-        </Card>
-      </div>
-
-      <Card label={`Simulator · ${sims.length} runs`} title="Four simulated weeks per scenario" flush>
-        <div className="p-3">
+        <Card
+          className="h-full"
+          title="Simulator"
+          description="Four simulated weeks per scenario, checked against the rules that must never break"
+          flush
+          action={
+            <Drawer title="Simulator runs" description="Every scenario run and each check." width="max-w-3xl" trigger={`All runs · ${sims.length}`} triggerClassName={drawerBtn}>
+              <div className="p-4">
           <DataTable
             caption="Simulator scenario runs"
             searchPlaceholder="Search scenarios"
@@ -115,8 +145,39 @@ export default async function Quality() {
               };
             })}
           />
-        </div>
-      </Card>
+              </div>
+            </Drawer>
+          }
+        >
+          {latestSims.length === 0 ? (
+            <div className="p-5">
+              <Empty title="No simulator runs yet">
+                Run <code className="font-mono text-[12px]">npm run sim</code>. CI runs it on every pull request.
+              </Empty>
+            </div>
+          ) : (
+            <ul className="divide-y divide-line">
+              {latestSims.map((x) => {
+                const checks = x.checks as { name: string; pass: boolean }[];
+                const failed = checks.filter((c) => !c.pass);
+                return (
+                  <li key={x.id} className="grid grid-cols-[1fr_auto_auto] items-center gap-3 px-5 py-2.5 text-[13px]">
+                    <span className="min-w-0">
+                      <span className="font-medium">{x.scenario}</span>
+                      {failed.length > 0 && <span className="block truncate text-[12px] text-bad" title={failed.map((c) => c.name).join(", ")}>{failed.map((c) => c.name).join(", ")}</span>}
+                    </span>
+                    <span className="tabular-nums text-muted-foreground">
+                      {checks.length - failed.length}/{checks.length} checks
+                    </span>
+                    <Badge tone={x.passed ? "good" : "bad"}>{x.passed ? "pass" : "fail"}</Badge>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
+      </div>
+
     </div>
   );
 }

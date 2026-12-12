@@ -1,70 +1,134 @@
 import Link from "next/link";
 import { requireAccess } from "@/lib/access";
-import { Badge, Card, Empty, PageHeader } from "@/components/base";
+import { Badge, Card, Corners, Empty, PageHeader } from "@/components/base";
+import { Drawer } from "@/components/drawer";
 import { DataTable } from "@/components/data-table";
 import { dayTimeLabel, shortDate } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { ActivityFeed, FeedHeader } from "../activity";
+import { AGENTS } from "@/lib/runtime/plan-schema";
+
+const ROLE: Record<string, string> = {
+  manager: "Writes the plan, leads the team, replans",
+  scout: "Holidays, weather and competitors",
+  copywriter: "Posts in Amharic and English",
+  designer: "An image for every post",
+  concierge: "Answers customers in Telegram",
+  analyst: "Progress, forecast, what works",
+};
+
+const drawerBtn = "inline-flex h-9 items-center gap-2 border border-line-strong bg-card px-3 text-[13px] transition-colors hover:bg-accent";
 
 const kindTone = (k: string) => (k === "error" ? "bad" : k === "policy" ? "warn" : k === "validation" ? "info" : k === "output" ? "good" : "neutral");
 
 export default async function Agents({ searchParams }: { searchParams: Promise<{ run?: string }> }) {
   const { business, tdb } = await requireAccess();
   const { run: runId } = await searchParams;
-  const [board, runs, actions] = await Promise.all([
+  const [board, runs, actions, perAgent] = await Promise.all([
     tdb.boardItem.findMany({ where: { businessId: business.id }, orderBy: { createdAt: "desc" }, take: 30 }),
     tdb.agentRun.findMany({ where: { businessId: business.id }, orderBy: { createdAt: "desc" }, take: 80 }),
     tdb.actionLog.findMany({ where: { businessId: business.id }, orderBy: { createdAt: "desc" }, take: 120 }),
+    tdb.agentRun.groupBy({ by: ["agent"], where: { businessId: business.id }, _count: true, _max: { createdAt: true } }),
   ]);
-  const selectedId = runId ?? runs[0]?.id;
+  const stats = new Map(perAgent.map((a) => [a.agent, a]));
+  const openBoard = board.filter((b) => b.status === "OPEN").length;
+  const waitingActions = actions.filter((a) => a.decision === "QUEUED_FOR_APPROVAL").length;
+  const selectedId = runId;
   const selected = selectedId ? await tdb.agentRun.findFirst({ where: { id: selectedId, businessId: business.id }, include: { steps: { orderBy: { idx: "asc" } } } }) : null;
 
   return (
     <div className="space-y-5">
-      <PageHeader eyebrow={`Agents · ${runs.length} recent runs`} title="Agents" subtitle="One Manager, five specialists. They don't call each other: they post to this board, and the Manager decides." />
-
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,400px)]">
-        <Card label={`The board · ${board.length}`} title="Insights and hand-offs" flush>
-          {board.length === 0 ? (
-            <div className="p-4">
-              <Empty title="Nothing on the board yet">The Scout posts holidays and weather, the Concierge posts what customers keep asking, the Analyst posts what&apos;s working.</Empty>
-            </div>
-          ) : (
-            <ul className="max-h-[520px] divide-y divide-line overflow-y-auto">
-              {board.map((b) => (
-                <li key={b.id} className="px-4 py-3 text-[13px]">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge mono>
-                      {b.fromAgent} → {b.toAgent}
-                    </Badge>
-                    <Badge tone={b.kind === "TASK_FAILED" ? "bad" : b.kind === "RETURN" ? "warn" : "neutral"}>{b.kind.toLowerCase().replace("_", " ")}</Badge>
-                    {b.fromCustomer && <Badge tone="warn">from customers</Badge>}
-                    <span className="font-medium">{b.title}</span>
-                    <span className="ml-auto font-mono text-[11px] text-dim">
-                      {shortDate(b.createdAt)} · {b.status.toLowerCase()}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-muted-foreground">{b.body}</p>
-                  {b.resolution && (
-                    <p className="mt-1 font-mono text-[11px] text-good">
-                      <span className="text-dim">manager →</span> {b.resolution}
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-        <section className="flex min-w-0 flex-col border border-line bg-card" aria-label="Live activity">
-          <FeedHeader />
-          <div className="max-h-[520px] overflow-y-auto">
-            <ActivityFeed businessId={business.id} limit={24} />
+      <PageHeader
+        title="Agents"
+        info="One Manager and five specialists. They don't call each other: they post to a shared board, and the Manager decides. Every run is traced step by step, and every outside action passes the policy gate."
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Drawer title="The board" description="Insights and hand-offs between agents. The Manager reads it and decides." trigger={<>Board <span className="font-mono text-[12px] text-muted-foreground">{openBoard}</span></>} triggerClassName={drawerBtn}>
+              {board.length === 0 ? (
+                <div className="p-6">
+                  <Empty title="Nothing on the board yet">The Scout posts holidays and weather, the Concierge posts what customers keep asking, the Analyst posts what&apos;s working.</Empty>
+                </div>
+              ) : (
+                <ul className="divide-y divide-line">
+                  {board.map((b) => (
+                    <li key={b.id} className="space-y-1.5 px-6 py-4 text-[13px]">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge mono>
+                          {b.fromAgent} → {b.toAgent}
+                        </Badge>
+                        <Badge tone={b.kind === "TASK_FAILED" ? "bad" : b.kind === "RETURN" ? "warn" : "neutral"}>{b.kind.toLowerCase().replace("_", " ")}</Badge>
+                        {b.fromCustomer && <Badge tone="warn">from customers</Badge>}
+                        <span className="ml-auto text-[12px] text-muted-foreground">
+                          {shortDate(b.createdAt)} · {b.status.toLowerCase()}
+                        </span>
+                      </div>
+                      <p className="font-medium">{b.title}</p>
+                      <p className="text-muted-foreground">{b.body}</p>
+                      {b.resolution && (
+                        <p className="text-[12px] text-good">
+                          <span className="text-muted-foreground">Manager:</span> {b.resolution}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Drawer>
+            <Drawer title="Policy gate" description="Every outside action, with its risk tier and the decision. Tiers come from the capability, never from the model." width="max-w-3xl" trigger={<>Policy gate <span className="font-mono text-[12px] text-muted-foreground">{waitingActions ? `${waitingActions} waiting` : actions.length}</span></>} triggerClassName={drawerBtn}>
+              <div className="p-4">
+          <DataTable
+            caption="Policy gate decisions"
+            searchPlaceholder="Search capability or reason"
+            tags={["executed", "waiting", "refused", "failed"]}
+            empty="No actions yet."
+            columns={[{ label: "When", sortable: true }, { label: "Capability", sortable: true }, { label: "Tier", sortable: true }, { label: "Decision" }, { label: "By" }, { label: "Reason" }]}
+            rows={actions.map((a) => {
+              const d = a.decision === "QUEUED_FOR_APPROVAL" ? "waiting" : a.decision.toLowerCase();
+              return {
+                key: a.id,
+                tag: d,
+                text: `${a.capability} ${a.reason} ${a.actor}`,
+                sort: [a.createdAt.getTime(), a.capability, a.tier === "IMPORTANT" ? 3 : a.tier === "NOTABLE" ? 2 : 1, d, a.actor, a.reason],
+                cells: [
+                  <span key="w" className="font-mono text-[12px]">{shortDate(a.createdAt)} {dayTimeLabel(a.createdAt).split(" ").slice(-2).join(" ")}</span>,
+                  <span key="c" className="font-mono text-[12px]">{a.capability}</span>,
+                  <Badge key="t" tone={a.tier === "IMPORTANT" ? "warn" : "neutral"}>{a.tier.toLowerCase()}</Badge>,
+                  <Badge key="d" tone={d === "executed" ? "good" : d === "refused" || d === "failed" ? "bad" : "info"}>{d}</Badge>,
+                  <span key="b" className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">{a.actor}</span>,
+                  <span key="r" className="block max-w-md truncate text-muted-foreground" title={a.reason}>{a.reason}</span>,
+                ],
+              };
+            })}
+          />
+              </div>
+            </Drawer>
           </div>
-        </section>
-      </div>
+        }
+      />
 
-      <div id="trace" className="grid scroll-mt-16 items-start gap-5 2xl:grid-cols-[minmax(0,1fr)_minmax(0,560px)]">
-        <Card label="Traces" title="Every agent run, step by step" flush>
+      <section aria-label="The team" className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
+        {AGENTS.map((agent) => {
+          const st = stats.get(agent);
+          return (
+            <div key={agent} className="relative flex min-w-0 flex-col border border-line bg-card p-4">
+              <Corners />
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[15px] font-semibold capitalize tracking-tight">{agent}</span>
+                {agent === "manager" && <Badge tone="brand">lead</Badge>}
+              </div>
+              <p className="mt-1 text-[13px] leading-snug text-muted-foreground">{ROLE[agent]}</p>
+              <div className="mt-auto flex items-baseline justify-between gap-2 pt-4 text-[12px] text-muted-foreground">
+                <span>
+                  <span className="text-[18px] font-semibold tabular-nums text-foreground">{st?._count ?? 0}</span> runs
+                </span>
+                <span className="tabular-nums">{st?._max.createdAt ? shortDate(st._max.createdAt) : "-"}</span>
+              </div>
+            </div>
+          );
+        })}
+      </section>
+
+      <div id="trace">
+        <Card title="Every agent run" description="Pick a run to see each step: the prompt, the model call, validation, the policy gate and the output." flush>
           <div className="p-3">
             <DataTable
               caption="Agent runs"
@@ -78,7 +142,7 @@ export default async function Agents({ searchParams }: { searchParams: Promise<{
                 text: `${r.agent} ${r.purpose} ${r.promptVersion} ${r.model}`,
                 sort: [r.createdAt.getTime(), r.agent, r.purpose, r.promptVersion, (r.inputTokens ?? 0) + (r.outputTokens ?? 0), r.durationMs ?? 0, r.status],
                 cells: [
-                  <Link key="w" href={`/app/agents?run=${r.id}#trace`} className={cn("font-mono text-[12px] underline-offset-4 hover:underline", selected?.id === r.id ? "text-crema" : "")} aria-current={selected?.id === r.id ? "true" : undefined}>
+                  <Link key="w" href={`/app/agents?run=${r.id}`} scroll={false} className={cn("font-mono text-[12px] underline-offset-4 hover:underline", selected?.id === r.id ? "text-crema" : "")} aria-current={selected?.id === r.id ? "true" : undefined}>
                     {shortDate(r.createdAt)} {dayTimeLabel(r.createdAt).split(" ").slice(-2).join(" ")}
                   </Link>,
                   <span key="a" className="font-mono text-[11px] uppercase tracking-wider">{r.agent}</span>,
@@ -92,8 +156,16 @@ export default async function Agents({ searchParams }: { searchParams: Promise<{
             />
           </div>
         </Card>
+      </div>
 
-        <Card label="Trace" title={selected ? `${selected.agent} · ${selected.purpose.replace(/_/g, " ")}${selected.planVersion ? ` · plan v${selected.planVersion}` : ""}` : "No run selected"} flush className="2xl:sticky 2xl:top-16">
+      {selected && (
+        <Drawer
+          defaultOpen
+          closeHref="/app/agents"
+          width="max-w-2xl"
+          title={`${selected.agent} · ${selected.purpose.replace(/_/g, " ")}${selected.planVersion ? ` · plan v${selected.planVersion}` : ""}`}
+          description={`${shortDate(selected.createdAt)} ${dayTimeLabel(selected.createdAt).split(" ").slice(-2).join(" ")}`}
+        >
           {!selected ? (
             <p className="px-4 py-6 text-[13px] text-muted-foreground">Pick a run to see each step: the prompt, the model call, validation, the policy gate and the output.</p>
           ) : (
@@ -130,37 +202,8 @@ export default async function Agents({ searchParams }: { searchParams: Promise<{
               </ol>
             </>
           )}
-        </Card>
-      </div>
-
-      <Card label="Policy gate" title="Every outside action, with its tier and decision" flush>
-        <div className="p-3">
-          <DataTable
-            caption="Policy gate decisions"
-            searchPlaceholder="Search capability or reason"
-            tags={["executed", "waiting", "refused", "failed"]}
-            empty="No actions yet."
-            columns={[{ label: "When", sortable: true }, { label: "Capability", sortable: true }, { label: "Tier", sortable: true }, { label: "Decision" }, { label: "By" }, { label: "Reason" }]}
-            rows={actions.map((a) => {
-              const d = a.decision === "QUEUED_FOR_APPROVAL" ? "waiting" : a.decision.toLowerCase();
-              return {
-                key: a.id,
-                tag: d,
-                text: `${a.capability} ${a.reason} ${a.actor}`,
-                sort: [a.createdAt.getTime(), a.capability, a.tier === "IMPORTANT" ? 3 : a.tier === "NOTABLE" ? 2 : 1, d, a.actor, a.reason],
-                cells: [
-                  <span key="w" className="font-mono text-[12px]">{shortDate(a.createdAt)} {dayTimeLabel(a.createdAt).split(" ").slice(-2).join(" ")}</span>,
-                  <span key="c" className="font-mono text-[12px]">{a.capability}</span>,
-                  <Badge key="t" tone={a.tier === "IMPORTANT" ? "warn" : "neutral"}>{a.tier.toLowerCase()}</Badge>,
-                  <Badge key="d" tone={d === "executed" ? "good" : d === "refused" || d === "failed" ? "bad" : "info"}>{d}</Badge>,
-                  <span key="b" className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">{a.actor}</span>,
-                  <span key="r" className="block max-w-md truncate text-muted-foreground" title={a.reason}>{a.reason}</span>,
-                ],
-              };
-            })}
-          />
-        </div>
-      </Card>
+        </Drawer>
+      )}
     </div>
   );
 }
