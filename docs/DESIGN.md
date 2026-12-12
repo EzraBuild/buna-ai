@@ -455,7 +455,7 @@ Buna handles customer data in Ethiopia, so it's designed for the Personal Data P
 - **Roles:** the café is the data controller and Buna is its processor. Controllers must register with the Ethiopian Communications Authority, so registration is part of onboarding.
 - **Consent:** marketing consent is a clear tap on "Yes, send me offers", never a pre-ticked box, and /stop withdraws it just as easily.
 - **Minimal data:** Buna stores a Telegram id, first name, language, optional birth month and visit history. No phone numbers and no payment data.
-- **Rights:** customers can see and delete their data from the bot with /mydata and /delete.
+- **Rights:** customers can see and delete their data from the bot. /mydata sends a summary and a file with every record stored about them. /delete removes them everywhere, including logs that quote them, and keeps only totals without the person (redemption counts, ratings without comments, attendance at past events).
 - **Breaches:** the runbook notifies the Authority within 72 hours, as the law requires.
 - **Cross-border data:** Vercel and Neon store data outside Ethiopia. The law allows transfers to countries with adequate protection, under contract clauses the Authority approves, or with the customer's explicit consent after being told the risks. The pilot uses explicit consent, and before launch I'd move to an arrangement the Authority accepts.
 - **Model provider:** Google uses content sent to the Gemini free tier to improve its products ([Gemini pricing](https://aistudio.google.com/docs/pricing)). The demo uses test data on the free tier, and real customer data only ever goes through the paid tier, where it isn't used.

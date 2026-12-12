@@ -129,4 +129,4 @@ The **scripted model** (`src/lib/ai/scripted.ts`) is a deterministic stand-in fo
 
 ## Privacy
 
-Customers' data: Telegram id, first name, language, optional birth month, visits and marketing consent. Offers go only to customers who tapped "Yes, send me offers"; `/stop` withdraws consent, `/mydata` shows what's stored, `/delete` deletes it. Meta and TikTok tokens are encrypted at rest (AES-256-GCM). See DESIGN.md "Privacy and compliance".
+Customers' data: Telegram id, first name, language, optional birth month, visits and marketing consent. Offers go only to customers who tapped "Yes, send me offers"; `/stop` withdraws consent, `/mydata` sends everything stored (a summary and a JSON file), `/delete` deletes it and keeps only anonymous totals. Meta and TikTok tokens are encrypted at rest (AES-256-GCM). See DESIGN.md "Privacy and compliance".

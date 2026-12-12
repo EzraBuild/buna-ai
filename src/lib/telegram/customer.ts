@@ -1,8 +1,9 @@
+import { deleteCustomerData, exportCustomerData } from "@/lib/customers/privacy";
 import { hit, LIMITS } from "@/lib/rate-limit";
 import { db } from "@/lib/db";
 import type { Business, Customer } from "@/generated/prisma/client";
 import type { TgCallback, TgMessage } from "@/lib/telegram/types";
-import { answerCallback, editKeyboard, sendMessage } from "@/lib/telegram/api";
+import { answerCallback, editKeyboard, sendDocument, sendMessage } from "@/lib/telegram/api";
 import { t } from "@/lib/telegram/messages";
 import { upsertCustomer, claimOffer, type ClaimResult } from "@/lib/attribution/claim";
 import { getOrCreateCard } from "@/lib/retention/loyalty";
@@ -141,7 +142,8 @@ export async function handleCustomerMessage(business: Business, msg: TgMessage, 
       await sendMessage(chat, t(lang, "stopped", { cafe: business.name }));
       return;
     case "/mydata": {
-      const codes = await db.code.count({ where: { customerId: customer.id } });
+      // Exactly what's stored: a summary, and every record as a JSON file.
+      const data = await exportCustomerData(customer.id);
       await sendMessage(
         chat,
         t(lang, "mydata", {
@@ -151,9 +153,15 @@ export async function handleCustomerMessage(business: Business, msg: TgMessage, 
           birthMonth: customer.birthMonth ? String(customer.birthMonth) : "(not shared)",
           consent: customer.marketingConsent ? "yes" : "no",
           visits: customer.visits,
-          codes,
+          codes: data.codes.length,
+          redemptions: data.redemptions.length,
+          stamps: data.loyaltyCard?.stamps ?? 0,
+          bookings: data.bookings.length + data.rsvps.length,
+          ratings: data.feedback.length,
+          messages: data.conversations.reduce((n, c) => n + c.messages.length, 0),
         }),
       );
+      await sendDocument(chat, { data: new TextEncoder().encode(JSON.stringify(data, null, 2)), filename: `my-data-${business.slug}.json`, mime: "application/json" });
       return;
     }
     case "/delete":
@@ -227,8 +235,12 @@ export async function handleCustomerCallback(business: Business, cb: TgCallback,
     await clearButtons();
     await answerCallback(cb.id);
     if (arg !== "y") return true;
-    await deleteCustomerData(customer.id);
+    const res = await deleteCustomerData(customer.id);
     await sendMessage(tgId, t(lang, "deleteDone", { cafe: business.name }));
+    if (res.upcomingBookings) {
+      const { notifyOwner } = await import("@/lib/notify");
+      await notifyOwner(business.id, `A customer deleted their data, which cancels ${res.upcomingBookings} upcoming booking(s) they had made.`, { kind: "booking_cancelled_privacy" });
+    }
     return true;
   }
 
@@ -253,15 +265,4 @@ export async function handleCustomerCallback(business: Business, cb: TgCallback,
   void updateKey;
   void actorKind;
   return false;
-}
-
-/** /delete: remove the customer's personal data. Redemption counts stay, without the person. */
-export async function deleteCustomerData(customerId: string): Promise<void> {
-  const customer = await db.customer.findUnique({ where: { id: customerId } });
-  if (!customer) return;
-  await db.$transaction([
-    db.redemption.updateMany({ where: { customerId }, data: { customerId: null } }),
-    db.chatContext.deleteMany({ where: { telegramUserId: customer.telegramUserId, businessId: customer.businessId } }),
-    db.customer.delete({ where: { id: customerId } }),
-  ]);
 }

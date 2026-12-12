@@ -921,8 +921,8 @@ model Rsvp {
   businessId String
   eventId    String
   event      Event         @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  customerId String
-  customer   Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customerId String? // null once the customer deleted their data (a past event keeps its count)
+  customer   Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
   partySize  Int
   status     BookingStatus @default(REQUESTED)
   createdAt  DateTime      @default(now())
