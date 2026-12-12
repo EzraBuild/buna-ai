@@ -114,4 +114,5 @@ The eight concurrency and failure proofs, all in `tests/integration/` on a real 
 - `npm test`: unit and database tests (local Postgres via `prisma dev`).
 - `npm run test:integration`: the integration suite on a real Postgres. Locally it starts an embedded Postgres 18 for the run; in CI it uses a Postgres service container (`INTEGRATION_DATABASE_URL`).
 - `npm run check:bundle`: after a build, fails if a server secret is in the client bundle.
-- CI (`.github/workflows/ci.yml`) runs `test` (typecheck, lint, unit tests, build, bundle scan) and `integration` on every pull request and on pushes to `dev` and `main`. Mark both as required status checks in the branch protection rules for `dev` and `main`, so a pull request can't merge when either fails.
+- CI (`.github/workflows/ci.yml`) runs `test` (typecheck, lint, unit tests, build, bundle scan) and `integration` (migrations match the schema, then the integration suite) on every pull request and on pushes to `dev` and `main`. Branch protection on `dev` and `main` requires both, for admins too, so a pull request can't merge when either fails.
+- CD (`.github/workflows/deploy.yml`): after CI passes on `main`, migrate, build, deploy to Vercel and smoke-test `/api/health`, rolling back if it fails (README "CI/CD").
