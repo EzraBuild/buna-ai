@@ -1,3 +1,4 @@
+import { RetryLaterError } from "@/lib/http";
 import { db, type Tx } from "@/lib/db";
 import type { Job } from "@/generated/prisma/client";
 import { Prisma } from "@/generated/prisma/client";
@@ -124,13 +125,15 @@ export function backoffMs(attempts: number, random: () => number = Math.random):
 /** Returns true if the job is dead (no more retries). */
 export async function markFailed(job: Job, error: unknown, now: Date = new Date()): Promise<boolean> {
   const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-  if (error instanceof DeferError) {
+  // Waiting isn't the job's fault (a model budget, an open breaker, an API rate limit): no attempt used.
+  const deferMs = error instanceof DeferError || error instanceof RetryLaterError ? error.delayMs : null;
+  if (deferMs !== null) {
     await db.job.updateMany({
       where: held(job),
       data: {
         status: "PENDING",
         attempts: { decrement: 1 },
-        runAt: new Date(now.getTime() + error.delayMs),
+        runAt: new Date(now.getTime() + deferMs),
         lockedAt: null,
         lockedUntil: null,
         lastError: message,

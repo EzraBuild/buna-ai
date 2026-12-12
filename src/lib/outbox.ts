@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { db, type Tx } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
 import { RetryableError } from "@/lib/jobs/queue";
+import { AmbiguousCallError } from "@/lib/outbox-errors";
 
 /**
  * The outbox (docs/ENGINEERING.md "Idempotency"). Every outside side effect is recorded under a
@@ -19,13 +20,7 @@ export type OutboxStatus = "PENDING" | "SENDING" | "SENT" | "FAILED" | "UNCERTAI
 export type OnceResult<T> = { externalId: string | null; result: T | null; replay: boolean; uncertain: boolean };
 export type OnceMeta = { businessId?: string | null; kind: string; target?: string | null; payload?: unknown; leaseMs?: number };
 
-/** A call that failed in a way where the request may still have reached the other side. */
-export class AmbiguousCallError extends Error {
-  constructor(message: string, public readonly cause?: unknown) {
-    super(message);
-    this.name = "AmbiguousCallError";
-  }
-}
+export { AmbiguousCallError };
 
 const DEFAULT_LEASE_MS = 2 * 60_000;
 

@@ -1,4 +1,5 @@
-import { safeFetch } from "@/lib/http";
+import { getJson, safeFetch } from "@/lib/http";
+import { callPlatform } from "@/lib/platforms/guard";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import type { Business } from "@/generated/prisma/client";
@@ -50,9 +51,7 @@ export async function fetchWeather(lat: number, lon: number): Promise<DailyWeath
   url.searchParams.set("daily", "precipitation_probability_max,precipitation_sum,temperature_2m_max");
   url.searchParams.set("timezone", "Africa/Addis_Ababa");
   url.searchParams.set("forecast_days", "7");
-  const res = await safeFetch(url.toString(), { timeoutMs: 15_000 });
-  if (!res.ok) throw new Error(`Open-Meteo HTTP ${res.status}`);
-  const body = (await res.json()) as { daily?: { time: string[]; precipitation_probability_max: (number | null)[]; precipitation_sum: (number | null)[]; temperature_2m_max: (number | null)[] } };
+  const body = await callPlatform("open-meteo", () => getJson<{ daily?: { time: string[]; precipitation_probability_max: (number | null)[]; precipitation_sum: (number | null)[]; temperature_2m_max: (number | null)[] } }>(url.toString(), { timeoutMs: 15_000 }));
   const d = body.daily;
   if (!d) throw new Error("Open-Meteo returned no daily forecast");
   return d.time.map((date, i) => ({ date, precipProbability: d.precipitation_probability_max[i] ?? 0, precipMm: d.precipitation_sum[i] ?? 0, tempMax: d.temperature_2m_max[i] ?? 0 }));

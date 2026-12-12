@@ -1,4 +1,5 @@
-import { safeFetch } from "@/lib/http";
+import { classifyHttp, safeFetch, withRetry } from "@/lib/http";
+import { callPlatform } from "@/lib/platforms/guard";
 import { db } from "@/lib/db";
 import type { Business, Post } from "@/generated/prisma/client";
 import { env, requireEnv, appUrl } from "@/lib/env";
@@ -16,10 +17,26 @@ export const META_SCOPES = ["pages_show_list", "pages_manage_posts", "pages_read
 const version = () => env().META_GRAPH_VERSION ?? "v27.0";
 const graph = (path: string) => `https://graph.facebook.com/${version()}/${path.replace(/^\//, "")}`;
 
+/** Graph API throttling codes (app, user, page, and per-call limits). */
+const META_RATE_LIMIT_CODES = new Set([4, 17, 32, 613, 80001, 80004]);
+
 export class MetaError extends Error {
-  constructor(public readonly code: number, public readonly subcode: number | undefined, message: string) {
+  constructor(
+    public readonly code: number,
+    public readonly subcode: number | undefined,
+    message: string,
+    public readonly httpStatus: number | null = null,
+    public readonly flaggedTransient = false,
+  ) {
     super(`Meta API error ${code}${subcode ? `/${subcode}` : ""}: ${message}`);
     this.name = "MetaError";
+  }
+  /** Throttled: the call was not processed. Meta gives no Retry-After; its windows are minutes long. */
+  get isRateLimited(): boolean {
+    return META_RATE_LIMIT_CODES.has(this.code) || this.httpStatus === 429;
+  }
+  get isTransient(): boolean {
+    return this.isRateLimited || this.flaggedTransient || (this.httpStatus !== null && this.httpStatus >= 500);
   }
   /** The token expired or was revoked: the owner must reconnect. */
   get isAuth(): boolean {
@@ -27,7 +44,22 @@ export class MetaError extends Error {
   }
 }
 
+/**
+ * One Graph API call: guarded by the Meta circuit breaker. A read is retried on throttling, 5xx
+ * and timeouts; a POST (it creates a post) only on throttling, which means it wasn't processed.
+ * Throttling waits 15 minutes in the job queue rather than in this request.
+ */
 export async function metaFetch<T>(path: string, params: Record<string, string>, method: "GET" | "POST" = "GET"): Promise<T> {
+  const idempotent = method === "GET";
+  return callPlatform("meta", () =>
+    withRetry(
+      () => metaOnce<T>(path, params, method),
+      (e) => (e instanceof MetaError ? (e.isRateLimited ? { retry: true, afterMs: 15 * 60_000 } : { retry: idempotent && e.isTransient }) : classifyHttp(null, e, idempotent)),
+    ),
+  );
+}
+
+async function metaOnce<T>(path: string, params: Record<string, string>, method: "GET" | "POST"): Promise<T> {
   const url = new URL(graph(path));
   let res: Response;
   if (method === "GET") {
@@ -36,8 +68,8 @@ export async function metaFetch<T>(path: string, params: Record<string, string>,
   } else {
     res = await safeFetch(url.toString(), { method: "POST", body: new URLSearchParams(params), timeoutMs: 30_000 });
   }
-  const body = (await res.json().catch(() => ({}))) as { error?: { code: number; error_subcode?: number; message: string } } & T;
-  if (!res.ok || body.error) throw new MetaError(body.error?.code ?? res.status, body.error?.error_subcode, body.error?.message ?? `HTTP ${res.status}`);
+  const body = (await res.json().catch(() => ({}))) as { error?: { code: number; error_subcode?: number; message: string; is_transient?: boolean } } & T;
+  if (!res.ok || body.error) throw new MetaError(body.error?.code ?? res.status, body.error?.error_subcode, body.error?.message ?? `HTTP ${res.status}`, res.status, body.error?.is_transient === true);
   return body;
 }
 
