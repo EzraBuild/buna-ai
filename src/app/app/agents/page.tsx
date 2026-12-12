@@ -31,7 +31,6 @@ export default async function Agents({ searchParams }: { searchParams: Promise<{
   ]);
   const stats = new Map(perAgent.map((a) => [a.agent, a]));
   const openBoard = board.filter((b) => b.status === "OPEN").length;
-  const waitingActions = actions.filter((a) => a.decision === "QUEUED_FOR_APPROVAL").length;
   const selectedId = runId;
   const selected = selectedId ? await tdb.agentRun.findFirst({ where: { id: selectedId, businessId: business.id }, include: { steps: { orderBy: { idx: "asc" } } } }) : null;
 
@@ -73,7 +72,7 @@ export default async function Agents({ searchParams }: { searchParams: Promise<{
                 </ul>
               )}
             </Drawer>
-            <Drawer title="Policy gate" description="Every outside action, with its risk tier and the decision. Tiers come from the capability, never from the model." width="max-w-3xl" trigger={<>Policy gate <span className="font-mono text-[12px] text-muted-foreground">{waitingActions ? `${waitingActions} waiting` : actions.length}</span></>} triggerClassName={drawerBtn}>
+            <Drawer title="Policy gate" description="Every outside action, with its risk tier and the decision. Tiers come from the capability, never from the model." width="max-w-3xl" trigger={<>Policy gate <span className="font-mono text-[12px] text-muted-foreground">{actions.length}</span></>} triggerClassName={drawerBtn}>
               <div className="p-4">
           <DataTable
             caption="Policy gate decisions"

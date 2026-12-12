@@ -226,6 +226,16 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* Anything you can click shows the hand cursor (Tailwind 4 leaves buttons at the arrow). */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary,
+  select:not(:disabled),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  input[type="file"]:not(:disabled) {
+    cursor: pointer;
+  }
   html {
     -webkit-text-size-adjust: 100%;
   }
