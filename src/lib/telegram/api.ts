@@ -1,4 +1,7 @@
-import { safeFetch } from "@/lib/http";
+import { classifyHttp, safeFetch, withRetry } from "@/lib/http";
+import { callPlatform } from "@/lib/platforms/guard";
+import { pacer } from "@/lib/telegram/pacer";
+import { AmbiguousCallError } from "@/lib/outbox-errors";
 import { requireEnv } from "@/lib/env";
 
 /**
@@ -28,14 +31,42 @@ export class TelegramError extends Error {
   get isRateLimited(): boolean {
     return this.code === 429;
   }
+  /** Telegram's side, not ours: worth retrying (with care for sends) and counted by the breaker. */
+  get isTransient(): boolean {
+    return this.code === 429 || this.code >= 500;
+  }
 }
+
+/** Methods that create something: never retried after a timeout or 5xx (it may have gone out). */
+const CREATES = /^(send|copy|forward)/;
 
 export interface TelegramTransport {
   call<T = unknown>(method: string, params: Record<string, unknown>, file?: { field: string; data: Uint8Array; filename: string; mime: string }): Promise<T>;
 }
 
 class HttpTransport implements TelegramTransport {
+  /**
+   * Paced (pacer.ts), guarded by the Telegram circuit breaker, and retried only when safe: any
+   * method on a 429 after its retry_after; reads and edits also on 5xx and timeouts. A send that
+   * got a 5xx may have been delivered, so it is reported as ambiguous and the outbox won't repeat it.
+   */
   async call<T>(method: string, params: Record<string, unknown>, file?: { field: string; data: Uint8Array; filename: string; mime: string }): Promise<T> {
+    const idempotent = !CREATES.test(method);
+    if (!idempotent && params.chat_id !== undefined) await pacer.pace(String(params.chat_id));
+    try {
+      return await callPlatform("telegram", () =>
+        withRetry(
+          () => this.once<T>(method, params, file),
+          (e) => (e instanceof TelegramError ? classifyHttp(e.code, e, idempotent, e.retryAfter !== undefined ? e.retryAfter * 1000 : null) : classifyHttp(null, e, idempotent)),
+        ),
+      );
+    } catch (e) {
+      if (!idempotent && e instanceof TelegramError && e.code >= 500) throw new AmbiguousCallError(e.message, e);
+      throw e;
+    }
+  }
+
+  private async once<T>(method: string, params: Record<string, unknown>, file?: { field: string; data: Uint8Array; filename: string; mime: string }): Promise<T> {
     const token = requireEnv("TELEGRAM_BOT_TOKEN", "Telegram");
     const url = `https://api.telegram.org/bot${token}/${method}`;
     let res: Response;
@@ -52,7 +83,7 @@ class HttpTransport implements TelegramTransport {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(params),
-        signal: AbortSignal.timeout(15_000),
+        timeoutMs: 15_000,
       });
     }
     const body = (await res.json().catch(() => ({ ok: false, description: `HTTP ${res.status}` }))) as {
@@ -67,6 +98,11 @@ class HttpTransport implements TelegramTransport {
     }
     return body.result as T;
   }
+}
+
+/** The real Bot API transport (tests use it with a stubbed fetch). */
+export function httpTransport(): TelegramTransport {
+  return new HttpTransport();
 }
 
 /** Records every call; used by tests and the simulator. */

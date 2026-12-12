@@ -1,4 +1,5 @@
-import { safeFetch } from "@/lib/http";
+import { classifyHttp, safeFetch, withRetry } from "@/lib/http";
+import { callPlatform } from "@/lib/platforms/guard";
 import { db } from "@/lib/db";
 import type { Business, Post } from "@/generated/prisma/client";
 import { appUrl, requireEnv } from "@/lib/env";
@@ -15,9 +16,19 @@ export const TIKTOK_SCOPES = ["user.info.basic", "video.upload"];
 export const TIKTOK_DAILY_LIMIT = 5;
 
 export class TikTokError extends Error {
-  constructor(public readonly code: string, message: string) {
+  constructor(
+    public readonly code: string,
+    message: string,
+    public readonly httpStatus: number | null = null,
+  ) {
     super(`TikTok API error ${code}: ${message}`);
     this.name = "TikTokError";
+  }
+  get isRateLimited(): boolean {
+    return this.code === "rate_limit_exceeded" || this.httpStatus === 429;
+  }
+  get isTransient(): boolean {
+    return this.isRateLimited || this.code === "internal_error" || (this.httpStatus !== null && this.httpStatus >= 500);
   }
   get isAuth(): boolean {
     return ["access_token_invalid", "scope_not_authorized", "token_not_authorized_for_specified_endpoint"].includes(this.code);
@@ -44,7 +55,18 @@ export function tiktokAuthorizeUrl(state: string): string {
 
 type TokenResponse = { access_token: string; expires_in: number; open_id: string; refresh_token: string; refresh_expires_in: number; scope: string; error?: string; error_description?: string };
 
+/** Guarded by the TikTok breaker; retried on rate limits, and on 5xx and timeouts when it creates nothing. */
+function tiktokCall<T>(idempotent: boolean, fn: () => Promise<T>): Promise<T> {
+  return callPlatform("tiktok", () =>
+    withRetry(fn, (e) => (e instanceof TikTokError ? (e.isRateLimited ? { retry: true, afterMs: 60_000 } : { retry: idempotent && e.isTransient }) : classifyHttp(null, e, idempotent))),
+  );
+}
+
 async function tokenRequest(params: Record<string, string>): Promise<TokenResponse> {
+  return tiktokCall(true, () => tokenRequestOnce(params));
+}
+
+async function tokenRequestOnce(params: Record<string, string>): Promise<TokenResponse> {
   const res = await safeFetch("https://open.tiktokapis.com/v2/oauth/token/", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -52,7 +74,7 @@ async function tokenRequest(params: Record<string, string>): Promise<TokenRespon
     timeoutMs: 20_000,
   });
   const body = (await res.json()) as TokenResponse;
-  if (!res.ok || body.error || !body.access_token) throw new TikTokError(body.error ?? String(res.status), body.error_description ?? "token request failed");
+  if (!res.ok || body.error || !body.access_token) throw new TikTokError(body.error ?? String(res.status), body.error_description ?? "token request failed", res.status);
   return body;
 }
 
@@ -60,7 +82,7 @@ export async function connectTikTok(businessId: string, code: string): Promise<s
   const t = await tokenRequest({ code, grant_type: "authorization_code", redirect_uri: tiktokRedirectUri() });
   let displayName = "TikTok";
   try {
-    const me = await safeFetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name", { headers: { authorization: `Bearer ${t.access_token}` }, timeoutMs: 15_000 });
+    const me = await tiktokCall(true, () => safeFetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name", { headers: { authorization: `Bearer ${t.access_token}` }, timeoutMs: 15_000 }));
     const body = (await me.json()) as { data?: { user?: { display_name?: string } } };
     displayName = body.data?.user?.display_name ?? displayName;
   } catch {
@@ -106,20 +128,22 @@ export async function uploadPhotoDraft(business: Business, post: Post): Promise<
   if (sentToday >= TIKTOK_DAILY_LIMIT) throw new TikTokError("spam_risk_too_many_pending_share", `Already ${sentToday} TikTok drafts in the last day (limit ${TIKTOK_DAILY_LIMIT}) on ${today}`);
   const token = await accessToken(business.id);
   const [firstLine] = post.caption.split("\n");
-  const res = await safeFetch("https://open.tiktokapis.com/v2/post/publish/content/init/", {
-    method: "POST",
-    headers: { authorization: `Bearer ${token}`, "content-type": "application/json; charset=UTF-8" },
-    body: JSON.stringify({
-      media_type: "PHOTO",
-      post_mode: "MEDIA_UPLOAD",
-      post_info: { title: firstLine.slice(0, 89), description: post.caption.slice(0, 3900) },
-      source_info: { source: "PULL_FROM_URL", photo_images: [`${appUrl()}/api/images/${post.id}.jpg`], photo_cover_index: 0 },
-    }),
-    signal: AbortSignal.timeout(30_000),
+  return tiktokCall(false, async () => {
+    const res = await safeFetch("https://open.tiktokapis.com/v2/post/publish/content/init/", {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json; charset=UTF-8" },
+      body: JSON.stringify({
+        media_type: "PHOTO",
+        post_mode: "MEDIA_UPLOAD",
+        post_info: { title: firstLine.slice(0, 89), description: post.caption.slice(0, 3900) },
+        source_info: { source: "PULL_FROM_URL", photo_images: [`${appUrl()}/api/images/${post.id}.jpg`], photo_cover_index: 0 },
+      }),
+      timeoutMs: 30_000,
+    });
+    const body = (await res.json().catch(() => ({}))) as { data?: { publish_id?: string }; error?: { code?: string; message?: string } };
+    if (!res.ok || (body.error?.code && body.error.code !== "ok") || !body.data?.publish_id) {
+      throw new TikTokError(body.error?.code ?? String(res.status), body.error?.message ?? "upload failed", res.status);
+    }
+    return { externalId: body.data.publish_id, url: null };
   });
-  const body = (await res.json().catch(() => ({}))) as { data?: { publish_id?: string }; error?: { code?: string; message?: string } };
-  if (!res.ok || (body.error?.code && body.error.code !== "ok") || !body.data?.publish_id) {
-    throw new TikTokError(body.error?.code ?? String(res.status), body.error?.message ?? "upload failed");
-  }
-  return { externalId: body.data.publish_id, url: null };
 }
