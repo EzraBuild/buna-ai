@@ -11,6 +11,7 @@ import { buildBrief } from "../src/lib/agents/brief";
 import { analystDaily } from "../src/lib/agents/analyst";
 import { gate } from "../src/lib/runtime/policy";
 import { jobRated } from "../src/lib/retention/feedback";
+import { reserveBudget } from "@/lib/runtime/budget";
 import { evaluateOffer } from "../src/lib/attribution/offers";
 import { pricesInText, isEthiopicScript } from "../src/lib/content/guards";
 import { addisDate, addisDayKey, addisStartOfDay, MS_DAY } from "../src/lib/time";
@@ -73,8 +74,12 @@ async function campaign(b: Business, g: Goal, offer: { type: "TWO_FOR_ONE" | "DI
   const menu = await db.menuItem.findMany({ where: { businessId: b.id } });
   const ev = evaluateOffer(offer, menu);
   if (!ev.ok) throw new Error(`Fixture offer invalid: ${ev.errors.join(" ")}`);
-  const c = await db.campaign.create({
-    data: { businessId: b.id, goalId: g.id, planKey: "c1", shortCode: shortId(6), name: "Eval offer", offerType: offer.type, offer, offerText: ev.offerText, window: { days: [1, 2, 3, 4, 5], startHour: 15, endHour: 17 }, startsAt: addisDate(2027, 1, 1), endsAt: addisDate(2027, 2, 1), budgetCents: 200_000, unitCostCents: ev.unitCostCents, maxRedemptions: 50, codeWord: "MACCHIATO", status: "ACTIVE" },
+  // Like a real offer: its budget is reserved on the goal in the same transaction.
+  const c = await db.$transaction(async (tx) => {
+    await reserveBudget(tx, g.id, 200_000);
+    return tx.campaign.create({
+      data: { businessId: b.id, goalId: g.id, planKey: "c1", shortCode: shortId(6), name: "Eval offer", offerType: offer.type, offer, offerText: ev.offerText, window: { days: [1, 2, 3, 4, 5], startHour: 15, endHour: 17 }, startsAt: addisDate(2027, 1, 1), endsAt: addisDate(2027, 2, 1), budgetCents: 200_000, unitCostCents: ev.unitCostCents, maxRedemptions: 50, codeWord: "MACCHIATO", status: "ACTIVE" },
+    });
   });
   const prefix: Record<string, string> = { FACEBOOK: "fb", INSTAGRAM: "ig", TIKTOK: "tt" };
   for (const p of platforms) if (p !== "TELEGRAM") await db.offerLink.create({ data: { businessId: b.id, campaignId: c.id, platform: p as "FACEBOOK", startParam: `${prefix[p]}_${c.shortCode}` } });

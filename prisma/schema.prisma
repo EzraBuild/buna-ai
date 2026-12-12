@@ -320,6 +320,7 @@ model Goal {
   deadline           DateTime?
   startDate          DateTime?
   budgetCents        Int?
+  reservedCents      Int       @default(0) // discount budget held by offers: running budgets plus what ended offers spent. Never above budgetCents (CHECK).
   baseline           Json? // { dailyCustomers, followers: {...}, recentPosts: [...], source }
   baselineIsEstimate Boolean    @default(true)
   feasibility        Json? // the check against the baseline, and the range Buna can commit to
@@ -593,6 +594,7 @@ model Campaign {
   endsAt         DateTime
   budgetCents    Int            @default(0)
   unitCostCents  Int            @default(0) // discount cost per redemption, computed in code
+  releasedAt     DateTime? // when its unspent budget went back to the goal (once, after its last code can't be redeemed)
   maxRedemptions Int            @default(0)
   codeWord       String? // TikTok code word staff can enter
   status         CampaignStatus @default(DRAFT)
