@@ -1,6 +1,6 @@
 import type { Business, Member } from "@/generated/prisma/client";
 import type { TgCallback, TgMessage } from "@/lib/telegram/types";
-import { answerCallback, sendMessage } from "@/lib/telegram/api";
+import { answerCallback, sendMessage, sendTyping } from "@/lib/telegram/api";
 import { enqueue } from "@/lib/jobs/queue";
 import { t } from "@/lib/telegram/messages";
 
@@ -43,7 +43,8 @@ export async function handleOwnerMessage(business: Business, member: Member, msg
     return;
   }
 
-  // Everything else goes to the Manager (hiring chat, notes, questions, commands).
+  // Everything else goes to the Manager (hiring chat, notes, questions, commands). "typing…" first.
+  await sendTyping(chatId);
   await enqueue({
     type: "owner.message",
     key: `owner-msg:${updateKey}`,

@@ -16,6 +16,8 @@ export type RunContext = {
   planVersion?: number | null;
   /** How many times each (chat, text) was sent in this execution: the n-th identical send gets its own key. */
   sends?: Map<string, number>;
+  /** Jobs queued during this execution that are due now: runJobNow runs them straight after, not at the next tick. */
+  followUps?: string[];
 };
 
 const storage = new AsyncLocalStorage<RunContext>();
