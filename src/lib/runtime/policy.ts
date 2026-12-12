@@ -157,21 +157,40 @@ export async function gate(g: GateInput): Promise<GateResult> {
     if (approval.executedAt) return { decision: "EXECUTED", reason: "Already done", result: approval.executionResult, approvalId: approval.id };
   }
 
-  // Claim the action so it runs once, even if two workers get here together.
-  const claimed = await db.actionLog.updateMany({
-    where: { idempotencyKey: g.idempotencyKey, decision: { in: ["QUEUED_FOR_APPROVAL", "FAILED"] } },
-    data: { decision: "EXECUTING" },
-  });
-  if (claimed.count === 0) {
-    try {
-      await db.actionLog.create({
-        data: { businessId: b.id, capability: cap.name, tier, decision: "EXECUTING", reason: "Running", actor: g.actor, input: g.input as Prisma.InputJsonValue, idempotencyKey: g.idempotencyKey, approvalId: g.approvalId ?? null, createdAt: businessNow(b) },
+  // Claim the action so it runs once, even if two workers get here together. An approved action is
+  // claimed under the plan lock (shared), after checking again that its approval stands and its plan
+  // is still the running one: a plan activation can't supersede it halfway (see lockPlansShared).
+  const claim = await db.$transaction(
+    async (tx): Promise<{ ok: true } | { ok: false; reason: string; duplicate?: boolean }> => {
+      if (g.approvalId) {
+        const { lockPlansShared } = await import("@/lib/runtime/plans");
+        await lockPlansShared(tx, b.id);
+        const ap = await tx.approval.findUnique({ where: { id: g.approvalId } });
+        if (!ap || ap.status !== "APPROVED") return { ok: false, reason: `The owner hasn't approved this (status: ${(ap?.status ?? "missing").toLowerCase()}).` };
+        if (ap.planTaskId) {
+          const task = await tx.planTask.findUnique({ where: { id: ap.planTaskId }, include: { plan: { select: { status: true, version: true } } } });
+          if (task && task.plan.status !== "ACTIVE") {
+            await tx.approval.updateMany({ where: { id: ap.id, executedAt: null }, data: { status: "SUPERSEDED" } });
+            return { ok: false, reason: `The plan this was approved for (v${task.plan.version}) has been replaced.` };
+          }
+        }
+      }
+      const claimed = await tx.actionLog.updateMany({
+        where: { idempotencyKey: g.idempotencyKey, decision: { in: ["QUEUED_FOR_APPROVAL", "FAILED"] } },
+        data: { decision: "EXECUTING", approvalId: g.approvalId ?? undefined },
       });
-    } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return { decision: "REFUSED", reason: "Already running or done", duplicate: true };
-      throw e;
-    }
-  }
+      if (claimed.count === 0) {
+        const created = await tx.actionLog.createMany({
+          data: [{ businessId: b.id, capability: cap.name, tier, decision: "EXECUTING", reason: "Running", actor: g.actor, input: g.input as Prisma.InputJsonValue, idempotencyKey: g.idempotencyKey, approvalId: g.approvalId ?? null, createdAt: businessNow(b) }],
+          skipDuplicates: true,
+        });
+        if (created.count === 0) return { ok: false, reason: "Already running or done", duplicate: true };
+      }
+      return { ok: true };
+    },
+    { maxWait: 20_000, timeout: 30_000 },
+  );
+  if (!claim.ok) return claim.duplicate ? { decision: "REFUSED", reason: claim.reason, duplicate: true } : refuse(claim.reason);
 
   try {
     const result = await impl.execute(ctx, g.input);

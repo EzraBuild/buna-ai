@@ -20,6 +20,15 @@ async function lockPlans(tx: Tx, businessId: string) {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`plans:${businessId}`}))`;
 }
 
+/**
+ * The shared side of the same lock: the policy gate holds it while it checks that an approved
+ * action's plan is still active and claims the action. Activating a plan (exclusive) waits for it,
+ * so an approval is either superseded before its action starts, or its action runs; never both.
+ */
+export async function lockPlansShared(tx: Tx, businessId: string): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(hashtext(${`plans:${businessId}`}))`;
+}
+
 export async function savePlanVersion(input: {
   goal: Goal;
   plan: Plan;
@@ -100,8 +109,11 @@ export async function activatePlan(planId: string) {
       await tx.plan.update({ where: { id: p.id }, data: { status: "SUPERSEDED" } });
       await tx.planTask.updateMany({ where: { planId: p.id, status: { in: ["PENDING"] } }, data: { status: "CANCELLED", error: `Replaced by plan v${plan.version}` } });
       const taskIds = (await tx.planTask.findMany({ where: { planId: p.id }, select: { id: true } })).map((t) => t.id);
+      // An approved action that has already started keeps its approval (the owner said yes); under
+      // the plan lock no new one can start while we look.
+      const started = (await tx.actionLog.findMany({ where: { businessId: plan.businessId, approvalId: { not: null }, decision: { in: ["EXECUTING", "EXECUTED"] } }, select: { approvalId: true } })).map((a) => a.approvalId!);
       await tx.approval.updateMany({
-        where: { status: { in: ["PENDING", "APPROVED", "CHANGE_REQUESTED"] }, executedAt: null, planTaskId: { in: taskIds } },
+        where: { status: { in: ["PENDING", "APPROVED", "CHANGE_REQUESTED"] }, executedAt: null, planTaskId: { in: taskIds }, id: { notIn: started } },
         data: { status: "SUPERSEDED", changeNote: `Plan v${p.version} was replaced by v${plan.version}` },
       });
     }
