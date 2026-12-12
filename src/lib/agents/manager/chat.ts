@@ -1,3 +1,4 @@
+import { toCents } from "@/lib/money";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import type { Business, Member } from "@/generated/prisma/client";
@@ -201,7 +202,7 @@ async function handleCommand(business: Business, member: Member, chatId: string,
       }
       const { addisDayKey, businessNow, dbDate } = await import("@/lib/time");
       const day = dbDate(addisDayKey(businessNow(business)));
-      const salesCents = sales && Number(sales) >= 0 ? Math.round(Number(sales) * 100) : null;
+      const salesCents = sales && Number(sales) >= 0 ? toCents(Number(sales)) : null;
       await db.dailyStat.upsert({ where: { businessId_date: { businessId: business.id, date: day } }, create: { businessId: business.id, date: day, customers: n, salesCents }, update: { customers: n, salesCents } });
       await sendMessage(chatId, `Saved: ${n} customers today${salesCents !== null ? `, ${birr(salesCents)} in sales` : ""}. Thanks! This is how I measure real lift, not just codes.`);
       return { command: cmd };
