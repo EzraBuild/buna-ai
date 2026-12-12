@@ -21,8 +21,8 @@ export function RunButton({ run, label, className, disabled, confirm }: { run: (
       >
         {pending ? "…" : label}
       </button>
-      {res && !res.ok && <span className="text-xs text-red-700">{res.error}</span>}
-      {res?.ok && res.message && <span className="text-xs text-emerald-700">{res.message}</span>}
+      {res && !res.ok && <span className="text-xs text-bad">{res.error}</span>}
+      {res?.ok && res.message && <span className="text-xs text-good">{res.message}</span>}
     </span>
   );
 }
@@ -50,7 +50,7 @@ export function EditPostForm({ groupId, initial, disabled }: { groupId: string; 
         <button className={buttonClass.secondary} onClick={() => setOpen(false)}>
           Cancel
         </button>
-        {res && <span className={`text-xs ${res.ok ? "text-emerald-700" : "text-red-700"}`}>{res.ok ? res.message : res.error}</span>}
+        {res && <span className={`text-xs ${res.ok ? "text-good" : "text-bad"}`}>{res.ok ? res.message : res.error}</span>}
       </div>
     </div>
   );
@@ -76,7 +76,7 @@ export function ReplyForm({ conversationId, disabled }: { conversationId: string
       >
         {pending ? "Sending…" : "Send"}
       </button>
-      {res && !res.ok && <span className="text-xs text-red-700">{res.error}</span>}
+      {res && !res.ok && <span className="text-xs text-bad">{res.error}</span>}
     </div>
   );
 }
@@ -100,7 +100,7 @@ export function DailyStatForm({ today, disabled }: { today: string; disabled: bo
       <button className={buttonClass.primary} disabled={disabled || pending}>
         {pending ? "Saving…" : "Save"}
       </button>
-      {state && <span className={`text-xs ${state.ok ? "text-emerald-700" : "text-red-700"}`}>{state.ok ? state.message : state.error}</span>}
+      {state && <span className={`text-xs ${state.ok ? "text-good" : "text-bad"}`}>{state.ok ? state.message : state.error}</span>}
     </form>
   );
 }

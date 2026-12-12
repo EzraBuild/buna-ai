@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Generated code and components vendored from the shadcn and Better Auth UI registries
+    "src/generated/**",
+    "src/components/ui/**",
+    "src/components/auth/**",
   ]),
 ]);
 
