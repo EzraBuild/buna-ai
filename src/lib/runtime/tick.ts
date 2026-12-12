@@ -14,6 +14,7 @@ export type TickSummary = {
   businesses: number;
   scheduled: number;
   jobs: { ran: number; done: number; retried: number; dead: number };
+  outbox: { sent: number; failed: number; uncertain: number };
   errors: string[];
   ms: number;
 };
@@ -26,7 +27,7 @@ export async function runTick(opts: { maxMs?: number; workerId?: string } = {}):
 
   const stuck = await recoverStuck();
   for (const j of stuck) {
-    await alertDeveloper({ kind: "job_stuck", message: `Job ${j.type} (${j.id}) was stuck for over 15 minutes and has been re-queued.`, businessId: j.businessId, dedupeKey: `stuck:${j.id}:${j.attempts}` });
+    await alertDeveloper({ kind: "job_stuck", message: `Job ${j.type} (${j.id}) outlived its lease and has been re-queued.`, businessId: j.businessId, dedupeKey: `stuck:${j.id}:${j.attempts}` });
   }
 
   const businesses = await db.business.findMany({ where: { setupCompletedAt: { not: null } }, orderBy: { createdAt: "asc" } });
@@ -45,5 +46,11 @@ export async function runTick(opts: { maxMs?: number; workerId?: string } = {}):
   }
 
   const jobs = await drain({ maxMs: Math.max(5_000, maxMs - (Date.now() - started)), workerId });
-  return { recovered: stuck.length, businesses: businesses.length, scheduled, jobs, errors, ms: Date.now() - started };
+  // Intents recorded in a transaction whose immediate dispatch didn't happen (a crash, a timeout).
+  const { dispatchOutbox } = await import("@/lib/outbox");
+  const outbox = await dispatchOutbox({ limit: 50 }).catch((e) => {
+    errors.push(`outbox: ${e instanceof Error ? e.message : String(e)}`);
+    return { sent: 0, failed: 0, uncertain: 0 };
+  });
+  return { recovered: stuck.length, businesses: businesses.length, scheduled, jobs, outbox, errors, ms: Date.now() - started };
 }

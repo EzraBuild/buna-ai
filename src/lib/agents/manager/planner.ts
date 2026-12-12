@@ -8,7 +8,7 @@ import { calendarContext, contextBlock, menuContext, rulesAndNotes, todayContext
 import { drawPreferences } from "@/lib/learning/thompson";
 import { offerWindowSchema, type OfferWindow } from "@/lib/attribution/offers";
 import { committedBudgetCents } from "@/lib/runtime/approvals";
-import { savePlanVersion, diffPlans } from "@/lib/runtime/plans";
+import { savePlanVersion, diffPlans, StalePlanError } from "@/lib/runtime/plans";
 import { gate } from "@/lib/runtime/policy";
 import { notifyOwner } from "@/lib/notify";
 import { alertDeveloper } from "@/lib/alerts";
@@ -139,9 +139,20 @@ export async function planningPrompt(business: Business, goal: Goal, trigger: st
   return { prompt, vctx };
 }
 
-export type PlanOutcome = { status: "pending_approval" | "active" | "invalid"; planId: string; errors?: string[]; warnings?: string[] };
+export type PlanOutcome = { status: "pending_approval" | "active" | "invalid" | "superseded"; planId: string; errors?: string[]; warnings?: string[] };
 
 export async function writePlan(business: Business, goal: Goal, trigger: string, opts: { reason?: string } = {}): Promise<PlanOutcome> {
+  try {
+    return await writePlanInner(business, goal, trigger, opts);
+  } catch (e) {
+    // Another replan for this café saved a version first: this one is dropped (it was based on old facts).
+    if (e instanceof StalePlanError) return { status: "superseded", planId: "", errors: [e.message] };
+    throw e;
+  }
+}
+
+async function writePlanInner(business: Business, goal: Goal, trigger: string, opts: { reason?: string }): Promise<PlanOutcome> {
+  const latestVersion = (await db.plan.findFirst({ where: { goalId: goal.id }, orderBy: { version: "desc" }, select: { version: true } }))?.version ?? 0;
   const previousRow = await db.plan.findFirst({ where: { goalId: goal.id, status: "ACTIVE" }, orderBy: { version: "desc" } });
   const previous = (previousRow?.data as unknown as Plan) ?? null;
   let errors: string[] = [];
@@ -177,6 +188,7 @@ export async function writePlan(business: Business, goal: Goal, trigger: string,
         diff: diffPlans(previous, result.plan),
         attempt,
         agentRunId: runId,
+        expectedLatestVersion: latestVersion,
       });
       const res = await gate({
         business,
@@ -204,6 +216,7 @@ export async function writePlan(business: Business, goal: Goal, trigger: string,
     validationErrors: errors,
     attempt: 2,
     agentRunId: last?.runId ?? null,
+    expectedLatestVersion: latestVersion,
   });
   await notifyOwner(
     business.id,

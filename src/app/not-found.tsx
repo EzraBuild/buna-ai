@@ -1,16 +1,24 @@
 import Link from "next/link";
-import { BeanMark } from "@/components/brand";
+import { Marks } from "@/components/base";
+import { Logo } from "@/components/brand";
 
 export default function NotFound() {
   return (
     <main className="grid min-h-screen place-items-center px-6">
-      <div className="max-w-md text-center">
-        <BeanMark className="mx-auto size-12" title="" />
-        <h1 className="mt-4 text-3xl">Nothing brewing here</h1>
-        <p className="mt-2 text-muted-foreground">That page doesn&apos;t exist. It may have moved, or the link is old.</p>
-        <div className="mt-6 flex justify-center gap-2">
-          <Link href="/" className="rounded-xl border border-input bg-card px-4 py-2 text-sm font-medium hover:bg-secondary">Home</Link>
-          <Link href="/app" className="rounded-xl bg-roast px-4 py-2 text-sm font-semibold text-cream hover:bg-espresso">Open the dashboard</Link>
+      <div className="relative w-full max-w-md border border-line p-8">
+        <Marks />
+        <Logo />
+        <div className="label-mono mt-8">404</div>
+        <h1 className="mt-2 text-3xl tracking-tight">
+          Nothing brewing here.<span className="block text-dim">The page moved or the link is old.</span>
+        </h1>
+        <div className="mt-6 flex gap-2">
+          <Link href="/app" className="inline-flex h-9 items-center bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/85">
+            Open the dashboard
+          </Link>
+          <Link href="/" className="inline-flex h-9 items-center border border-line-strong px-4 text-sm hover:bg-accent">
+            Home
+          </Link>
         </div>
       </div>
     </main>

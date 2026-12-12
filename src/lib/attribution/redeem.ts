@@ -73,8 +73,12 @@ export async function redeemCode(business: Business, member: Member, code: strin
 
   try {
     const result = await db.$transaction(async (tx) => {
-      const flipped = await tx.code.updateMany({ where: { id: row.id, status: "ISSUED" }, data: { status: "REDEEMED", redeemedAt: now } });
-      if (flipped.count !== 1) return null; // someone else redeemed it a moment ago
+      // One conditional UPDATE: unused, started and not expired, all checked by the database itself.
+      const flipped = await tx.code.updateMany({
+        where: { id: row.id, status: "ISSUED", redeemedAt: null, validFrom: { lte: now }, expiresAt: { gt: new Date(now.getTime() - REDEEM_GRACE_MS) } },
+        data: { status: "REDEEMED", redeemedAt: now },
+      });
+      if (flipped.count !== 1) return null; // someone else redeemed it a moment ago, or it just expired
       const redemption = await tx.redemption.create({
         data: {
           businessId: business.id,
@@ -90,10 +94,11 @@ export async function redeemCode(business: Business, member: Member, code: strin
       });
       const stamp = row.customerId ? await addVisitAndStamp(tx, business, row.customerId, member.id, redemption.id, now) : null;
       return { redemption, stamp };
-    });
+    }, { maxWait: 20_000, timeout: 30_000 });
     if (!result) {
       const fresh = await db.code.findUnique({ where: { id: row.id } });
-      return { ok: false, reason: "used", message: t(lang, "redeemUsed", { time: fresh?.redeemedAt ? dayTimeLabel(fresh.redeemedAt) : "earlier" }) };
+      if (fresh?.status !== "REDEEMED") return { ok: false, reason: "expired", message: t(lang, "redeemExpired", { time: dayTimeLabel(row.expiresAt) }) };
+      return { ok: false, reason: "used", message: t(lang, "redeemUsed", { time: fresh.redeemedAt ? dayTimeLabel(fresh.redeemedAt) : "earlier" }) };
     }
     await afterRedemption(business, result.redemption.id, result.redemption.customerId, result.stamp?.rewardUnlocked ?? false);
     const offer = row.campaign.offerText ?? row.campaign.name;

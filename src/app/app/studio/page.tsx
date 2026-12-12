@@ -18,6 +18,7 @@ function Group({ posts, canEdit, names }: { posts: Post[]; canEdit: boolean; nam
   const sorted = [...posts].sort((a, b) => order.indexOf(a.platform) - order.indexOf(b.platform));
   return (
     <Card
+      className={posts.length >= 3 ? "xl:col-span-2" : undefined}
       title={
         <span className="flex flex-wrap items-center gap-2">
           <span>{dayTimeLabel(first.scheduledAt)}, {shortDate(first.scheduledAt)}</span>
@@ -37,7 +38,7 @@ function Group({ posts, canEdit, names }: { posts: Post[]; canEdit: boolean; nam
         )
       }
     >
-      <div className="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className={`grid items-start gap-4 sm:grid-cols-2 ${posts.length >= 3 ? "xl:grid-cols-4" : ""}`}>
         {sorted.map((p) => {
           const brief = p.filmingBrief as { hook: string; shots: { shot: string; seconds: number }[]; codeWord: string | null } | null;
           return (
@@ -82,7 +83,6 @@ const statusLabel = (s: string) =>
 
 export default async function Studio() {
   const { business, canEdit } = await requireAccess();
-  const now = businessNow(business);
   const accounts = await db.platformAccount.findMany({ where: { businessId: business.id } });
   const ig = accounts.find((a) => a.platform === "INSTAGRAM")?.displayName?.replace(/^@/, "");
   const names = {
@@ -90,28 +90,37 @@ export default async function Studio() {
     handle: ig ?? business.slug.replace(/-/g, "_"),
     channel: business.telegramChannelTitle ?? business.name,
   };
-  const posts = await db.post.findMany({ where: { businessId: business.id, OR: [{ scheduledAt: { gte: new Date(now.getTime() - 7 * 86_400_000) } }, { status: { in: ["PENDING_APPROVAL", "APPROVED"] } }] }, orderBy: { scheduledAt: "asc" }, take: 200 });
+  const [upcomingPosts, recentPosts] = await Promise.all([
+    db.post.findMany({ where: { businessId: business.id, status: { in: ["PENDING_APPROVAL", "APPROVED", "DRAFT", "PAUSED"] } }, orderBy: { scheduledAt: "asc" }, take: 120 }),
+    db.post.findMany({ where: { businessId: business.id, status: { notIn: ["PENDING_APPROVAL", "APPROVED", "DRAFT", "PAUSED"] } }, orderBy: { scheduledAt: "desc" }, take: 60 }),
+  ]);
+  const posts = [...upcomingPosts, ...recentPosts.reverse()];
   const groups = new Map<string, Post[]>();
   for (const p of posts) groups.set(p.groupId, [...(groups.get(p.groupId) ?? []), p]);
   const all = [...groups.values()];
-  const upcoming = all.filter((g) => g.some((p) => ["PENDING_APPROVAL", "APPROVED", "DRAFT", "PAUSED"].includes(p.status)));
+  const now = businessNow(business).getTime();
+  const upcoming = all.filter((g) => g.some((p) => ["PENDING_APPROVAL", "APPROVED", "DRAFT", "PAUSED"].includes(p.status) && p.scheduledAt.getTime() >= now - 3_600_000));
   const done = all.filter((g) => !upcoming.includes(g)).reverse();
   return (
-    <div className="space-y-5">
-      <PageHeader title="Post studio" subtitle="Each platform's version side by side. Prices and offers are filled in by code from the menu." />
+    <div className="space-y-4">
+      <PageHeader eyebrow={`Post studio · ${upcoming.length} upcoming`} title="Post studio" subtitle="Each platform's version side by side, as it will look there. Prices and offers are filled in by code from the menu." />
       {upcoming.length === 0 && done.length === 0 && (
         <Empty title="No posts yet" icon={<ImageIcon className="size-5" aria-hidden />}>
           Once the plan is approved, the Copywriter and Designer prepare each post a day ahead, for every platform you use.
         </Empty>
       )}
-      {upcoming.length > 0 && <h2 className="font-sans text-sm font-semibold tracking-normal text-mocha">Upcoming</h2>}
+      {upcoming.length > 0 && <h2 className="label-mono">Upcoming · {upcoming.length}</h2>}
+      <div className="grid items-start gap-4 xl:grid-cols-2">
       {upcoming.map((g) => (
         <Group key={g[0].groupId} posts={g} canEdit={canEdit} names={names} />
       ))}
-      {done.length > 0 && <h2 className="font-sans text-sm font-semibold tracking-normal text-mocha">Last 7 days</h2>}
+      </div>
+      {done.length > 0 && <h2 className="label-mono pt-2">Recent · {done.length > 20 ? "latest 20" : done.length}</h2>}
+      <div className="grid items-start gap-4 xl:grid-cols-2">
       {done.slice(0, 20).map((g) => (
         <Group key={g[0].groupId} posts={g} canEdit={canEdit} names={names} />
       ))}
+      </div>
     </div>
   );
 }

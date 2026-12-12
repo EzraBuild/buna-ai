@@ -2,13 +2,15 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, Loader2, PenLine, Send } from "lucide-react";
+import { Check, CornerDownLeft, Loader2, PenLine } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BeanMark } from "@/components/brand";
-import { hireAgree, hireAnswer, hireApprovePlan, hireBack, hireChangePlan, hireChoose, hireStart, hireWritePlan, type HireResult } from "./actions";
+import { LiveDot } from "@/components/base";
+import { STEPS, type StepKey } from "./steps";
+import { hireAgree, hireAnswer, hireApprovePlan, hireBack, hireChangePlan, hireChoose, hireRestart, hireStart, hireWritePlan, type HireResult } from "./actions";
 
+export type { StepKey };
 export type Entry = { role: "owner" | "buna"; text: string; step: string };
-export type StepKey = "JOB" | "WHY" | "MEASURE" | "BASELINE" | "PLAN";
 export type HireState =
   | { kind: "start" }
   | { kind: "answer"; step: "WHY" | "BASELINE" }
@@ -17,13 +19,6 @@ export type HireState =
   | { kind: "planning"; approvalId: string | null; planSummary: string | null }
   | { kind: "active" };
 
-const STEPS: { key: StepKey; label: string; hint: string }[] = [
-  { key: "JOB", label: "The job", hint: "What you want, in your words" },
-  { key: "WHY", label: "The why", hint: "Why it matters, what's off limits" },
-  { key: "MEASURE", label: "The measure", hint: "Target, deadline, budget" },
-  { key: "BASELINE", label: "The baseline", hint: "Where you are today" },
-  { key: "PLAN", label: "The plan", hint: "Buna's plan, your approval" },
-];
 
 const SUGGESTIONS: Record<string, string[]> = {
   start: ["My afternoons are empty. I want more people in between 2 and 5.", "I launched a mango juice and I want people to try it.", "ከሰዓት በኋላ ካፌው ባዶ ነው። ከ8 እስከ 11 ሰዓት ብዙ ሰው እፈልጋለሁ።"],
@@ -32,69 +27,25 @@ const SUGGESTIONS: Record<string, string[]> = {
   change: ["Let's aim for 90 instead.", "Make the budget 3,000 birr."],
 };
 
-export function Stepper({ current, canEdit, editable }: { current: StepKey | "DONE"; canEdit: boolean; editable: boolean }) {
+const am = (t: string) => /[ሀ-፿]/.test(t);
+
+/** Five steps across the top. Done steps are ticked; the current one is marked in crema. */
+export function Stepper({ current }: { current: StepKey | "DONE" }) {
   const idx = current === "DONE" ? STEPS.length : STEPS.findIndex((s) => s.key === current);
-  const [pending, start] = useTransition();
-  const router = useRouter();
   return (
     <nav aria-label="Hiring steps">
-      <div className="sm:hidden">
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-semibold">{idx >= STEPS.length ? "Brief agreed" : `Step ${idx + 1} of ${STEPS.length}: ${STEPS[idx].label}`}</span>
-          <span className="text-muted-foreground">{idx < STEPS.length ? STEPS[idx].hint : ""}</span>
-        </div>
-        <div className="mt-2 flex gap-1" aria-hidden>
-          {STEPS.map((s, i) => (
-            <span key={s.key} className={cn("h-1.5 flex-1 rounded-full", i < idx ? "bg-good" : i === idx ? "bg-roast" : "bg-muted")} />
-          ))}
-        </div>
-        {editable && canEdit && STEPS.some((s, i) => i < idx && (s.key === "WHY" || s.key === "MEASURE" || s.key === "BASELINE")) && (
-          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[12px]">
-            <span className="text-muted-foreground">Go back to:</span>
-            {STEPS.map((s, i) =>
-              i < idx && (s.key === "WHY" || s.key === "MEASURE" || s.key === "BASELINE") ? (
-                <button
-                  key={s.key}
-                  type="button"
-                  disabled={pending}
-                  className="font-medium text-cherry underline-offset-2 hover:underline"
-                  onClick={() => start(async () => {
-                    await hireBack(s.key as "WHY" | "MEASURE" | "BASELINE");
-                    router.refresh();
-                  })}
-                >
-                  {s.label}
-                </button>
-              ) : null,
-            )}
-          </div>
-        )}
-      </div>
-      <ol className="hidden gap-1.5 sm:grid" style={{ gridTemplateColumns: `repeat(${STEPS.length}, minmax(0, 1fr))` }}>
+      <ol className={cn("grid border border-line sm:grid-cols-5", idx < STEPS.length ? "grid-cols-6" : "grid-cols-5")}>
         {STEPS.map((s, i) => {
           const done = i < idx;
           const now = i === idx;
-          const back = done && editable && canEdit && (s.key === "WHY" || s.key === "MEASURE" || s.key === "BASELINE");
           return (
-            <li key={s.key} className={cn("min-w-0 rounded-xl border px-2.5 py-2 transition", now ? "border-roast bg-card shadow-sm" : done ? "border-border bg-secondary/60" : "border-dashed border-border bg-transparent")} aria-current={now ? "step" : undefined}>
-              <div className="flex items-center gap-1.5">
-                <span className={cn("grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold", done ? "bg-good text-white" : now ? "bg-roast text-cream" : "bg-muted text-muted-foreground")}>{done ? <Check className="size-3" aria-hidden /> : i + 1}</span>
-                <span className={cn("truncate text-[13px] font-semibold", !done && !now && "text-muted-foreground")}>{s.label}</span>
+            <li key={s.key} aria-current={now ? "step" : undefined} className={cn("relative min-w-0 border-line px-3 py-2.5 [&:not(:last-child)]:border-r", now && "bg-accent max-sm:col-span-2")}>
+              {now && <span className="absolute inset-x-0 top-0 h-0.5 bg-crema" aria-hidden />}
+              <div className="flex items-center gap-2">
+                <span className={cn("grid size-4 shrink-0 place-items-center font-mono text-[10px]", done ? "bg-foreground text-background" : now ? "border border-crema text-crema" : "border border-line-strong text-dim")}>{done ? <Check className="size-3" aria-hidden /> : i + 1}</span>
+                <span className={cn("truncate text-[13px]", !done && !now && "text-dim", !now && "max-sm:sr-only")}>{s.label}</span>
               </div>
-              <div className="mt-1 line-clamp-2 text-[11px] leading-tight text-muted-foreground">{s.hint}</div>
-              {back && (
-                <button
-                  type="button"
-                  disabled={pending}
-                  className="mt-1 inline-flex items-center gap-0.5 rounded text-[11px] font-medium text-cherry underline-offset-2 hover:underline"
-                  onClick={() => start(async () => {
-                    await hireBack(s.key as "WHY" | "MEASURE" | "BASELINE");
-                    router.refresh();
-                  })}
-                >
-                  <PenLine className="size-3" aria-hidden /> Change
-                </button>
-              )}
+              <div className="mt-1 hidden truncate font-mono text-[10px] text-dim md:block">{s.hint}</div>
             </li>
           );
         })}
@@ -103,13 +54,36 @@ export function Stepper({ current, canEdit, editable }: { current: StepKey | "DO
   );
 }
 
+/** "Edit" on a contract row: rewinds the chat to that step (or starts the brief again for the job). */
+export function EditStep({ to, label }: { to: "JOB" | "WHY" | "MEASURE" | "BASELINE"; label: string }) {
+  const [pending, start] = useTransition();
+  const router = useRouter();
+  return (
+    <button
+      type="button"
+      disabled={pending}
+      onClick={() => {
+        if (to === "JOB" && !window.confirm("Start the brief again with a new job? The answers so far are set aside.")) return;
+        start(async () => {
+          if (to === "JOB") await hireRestart();
+          else await hireBack(to);
+          router.refresh();
+        });
+      }}
+      className="inline-flex shrink-0 items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-dim transition-colors hover:text-crema disabled:opacity-50"
+      aria-label={`Edit ${label}`}
+    >
+      {pending ? <Loader2 className="size-3 animate-spin" aria-hidden /> : <PenLine className="size-3" aria-hidden />} Edit
+    </button>
+  );
+}
+
 function Bubble({ e }: { e: Entry }) {
   const buna = e.role === "buna";
-  const am = /[ሀ-፿]/.test(e.text);
   return (
-    <div className={cn("flex animate-rise gap-2", buna ? "justify-start" : "justify-end")}>
-      {buna && <BeanMark className="mt-1 size-7 shrink-0" title="Buna" />}
-      <div lang={am ? "am" : undefined} className={cn("max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed shadow-sm", buna ? "rounded-tl-sm border border-border bg-card" : "rounded-tr-sm bg-roast text-cream")}>
+    <div className={cn("flex animate-rise gap-2.5", buna ? "justify-start" : "justify-end")}>
+      {buna && <BeanMark className="mt-0.5 size-6 shrink-0 text-muted-foreground" title="Buna" />}
+      <div lang={am(e.text) ? "am" : undefined} className={cn("max-w-[85%] whitespace-pre-wrap px-3.5 py-2.5 text-[14px] leading-relaxed", buna ? "border border-line-strong bg-background" : "bg-foreground text-background")}>
         {e.text}
       </div>
     </div>
@@ -125,7 +99,7 @@ export function HireChat({ entries, state, canEdit, ownerFirstName }: { entries:
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    end.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    end.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [entries.length, pending]);
 
   const run = (fn: () => Promise<HireResult>, after?: () => void) =>
@@ -145,14 +119,14 @@ export function HireChat({ entries, state, canEdit, ownerFirstName }: { entries:
       {suggestions.length > 0 && (
         <div className="flex flex-wrap gap-1.5" aria-label="Examples">
           {suggestions.map((s) => (
-            <button key={s} type="button" lang={/[ሀ-፿]/.test(s) ? "am" : undefined} onClick={() => setText(s)} className="rounded-full border border-border bg-card px-3 py-1 text-xs text-mocha transition hover:border-roast hover:text-roast">
-              {s.length > 64 ? `${s.slice(0, 62)}…` : s}
+            <button key={s} type="button" lang={am(s) ? "am" : undefined} onClick={() => setText(s)} className="max-w-full truncate border border-line px-2.5 py-1 text-left text-[12px] text-muted-foreground transition-colors hover:border-line-strong hover:text-foreground">
+              {s}
             </button>
           ))}
         </div>
       )}
       <form
-        className="flex items-end gap-2 rounded-2xl border border-input bg-card p-2 focus-within:ring-2 focus-within:ring-ring/40"
+        className="flex items-end gap-2 border border-input bg-background p-2 transition-colors focus-within:border-crema"
         onSubmit={(e) => {
           e.preventDefault();
           if (text.trim()) run(() => send(text));
@@ -174,18 +148,29 @@ export function HireChat({ entries, state, canEdit, ownerFirstName }: { entries:
           }}
           placeholder={placeholder}
           disabled={!canEdit || pending}
-          className="min-h-[3rem] flex-1 resize-none bg-transparent px-2 py-1.5 text-[15px] outline-none placeholder:text-muted-foreground"
+          className="min-h-[3rem] flex-1 resize-none bg-transparent px-1.5 py-1 text-[14px] outline-none placeholder:text-dim"
         />
-        <button type="submit" disabled={!canEdit || pending || !text.trim()} className="grid size-10 shrink-0 place-items-center rounded-xl bg-roast text-cream transition hover:bg-espresso disabled:opacity-40" aria-label="Send">
-          {pending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+        <button type="submit" disabled={!canEdit || pending || !text.trim()} className="inline-flex h-9 shrink-0 items-center gap-1.5 bg-primary px-3 text-[13px] font-medium text-primary-foreground transition-colors hover:bg-primary/85 disabled:opacity-40" aria-label="Send">
+          {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <CornerDownLeft className="size-4" aria-hidden />}
+          <span className="max-sm:sr-only">Send</span>
         </button>
       </form>
     </div>
   );
 
+  const btnPrimary = "inline-flex h-9 items-center gap-1.5 bg-crema px-4 text-sm font-medium text-crema-foreground transition-colors hover:bg-crema/85 disabled:opacity-50";
+  const btnSecondary = "inline-flex h-9 items-center border border-line-strong px-4 text-sm transition-colors hover:bg-accent disabled:opacity-50";
+
   return (
-    <div className="flex flex-col gap-4">
-      <div className="space-y-3" aria-live="polite">
+    <section className="flex min-w-0 flex-col border border-line bg-card" aria-label="Conversation with Buna">
+      <div className="flex h-10 items-center justify-between border-b border-line px-4">
+        <span className="label-mono">Conversation</span>
+        <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+          <LiveDot tone={pending ? "crema" : "good"} /> {pending ? "Buna is thinking" : "Buna · Manager"}
+        </span>
+      </div>
+
+      <div className="max-h-[62vh] min-h-[320px] flex-1 space-y-3 overflow-y-auto p-4" aria-live="polite">
         {entries.length === 0 && state.kind === "start" && (
           <Bubble e={{ role: "buna", step: "JOB", text: `Hi ${ownerFirstName}, I'm Buna, your new marketing employee. Tell me what you want, in your own words. I'll ask why it matters, we'll agree how to measure it, and I'll check where you are today before I write a plan.` }} />
         )}
@@ -193,106 +178,106 @@ export function HireChat({ entries, state, canEdit, ownerFirstName }: { entries:
           <Bubble key={i} e={e} />
         ))}
         {pending && (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <BeanMark className="size-6" title="" />
-            <span className="inline-flex items-center gap-1">
-              Buna is thinking <Loader2 className="size-3.5 animate-spin" aria-hidden />
+          <div className="flex items-center gap-2.5 text-[13px] text-muted-foreground">
+            <BeanMark className="size-6 text-dim" title="" />
+            <span className="inline-flex items-center gap-1.5 font-mono text-[11px]">
+              thinking <Loader2 className="size-3 animate-spin" aria-hidden />
             </span>
           </div>
         )}
         <div ref={end} />
       </div>
 
-      {error && (
-        <p role="alert" className="rounded-xl border border-bad/30 bg-[#fbeef0] px-3 py-2 text-sm text-[#6d1426]">
-          {error}
-        </p>
-      )}
+      <div className="space-y-3 border-t border-line p-4">
+        {error && (
+          <p role="alert" className="border border-l-2 border-line border-l-bad bg-bad/[0.07] px-3 py-2 text-[13px]">
+            {error}
+          </p>
+        )}
+        {!canEdit && <p className="text-[13px] text-muted-foreground">You&apos;re viewing this café read-only.</p>}
 
-      {!canEdit && <p className="text-sm text-muted-foreground">You&apos;re viewing this café read-only.</p>}
+        {canEdit && state.kind === "start" && composer("What do you want Buna to achieve?", hireStart, SUGGESTIONS.start)}
+        {canEdit && state.kind === "answer" && composer(state.step === "WHY" ? "Why does it matter, and what's off limits?" : "Roughly how many customers today?", hireAnswer, SUGGESTIONS[state.step])}
 
-      {canEdit && state.kind === "start" && composer("What do you want Buna to achieve?", hireStart, SUGGESTIONS.start)}
-      {canEdit && state.kind === "answer" && composer(state.step === "WHY" ? "Why does it matter, and what's off limits?" : "Roughly how many customers today?", hireAnswer, SUGGESTIONS[state.step])}
-
-      {canEdit && state.kind === "measure" && (
-        <div className="space-y-3 rounded-2xl border border-roast/30 bg-card p-4 shadow-sm">
-          <div className="text-xs font-semibold uppercase tracking-wide text-mocha">Proposed measure</div>
-          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {[
-              ["Target", `${state.target} extra customers`],
-              ["Counted", state.window],
-              ["By", state.deadline],
-              ["Discount budget", state.budget],
-            ].map(([k, v]) => (
-              <div key={k}>
-                <dt className="text-xs text-muted-foreground">{k}</dt>
-                <dd className="font-heading text-lg leading-snug">{v}</dd>
+        {canEdit && state.kind === "measure" && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="label-mono">Proposed measure</span>
+              <span className="font-mono text-[10px] uppercase tracking-wider text-crema">your OK</span>
+            </div>
+            <dl className="grid grid-cols-2 gap-px border border-line bg-line sm:grid-cols-4">
+              {[
+                ["Target", `${state.target} extra`],
+                ["Counted", state.window],
+                ["By", state.deadline],
+                ["Budget", state.budget],
+              ].map(([k, v]) => (
+                <div key={k} className="bg-background p-3">
+                  <dt className="label-mono">{k}</dt>
+                  <dd className="mt-1 text-[15px]">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="text-[12px] text-muted-foreground">Counted by codes redeemed at your counter, so every customer is real.</p>
+            {!changing ? (
+              <div className="flex flex-wrap gap-2">
+                <button type="button" disabled={pending} onClick={() => run(hireAgree)} className={btnPrimary}>
+                  <Check className="size-4" aria-hidden /> Agree
+                </button>
+                <button type="button" onClick={() => setChanging(true)} className={btnSecondary}>
+                  Change it
+                </button>
               </div>
-            ))}
-          </dl>
-          <p className="text-xs text-muted-foreground">Counted by codes redeemed at your counter, so every customer is real.</p>
-          {!changing ? (
-            <div className="flex flex-wrap gap-2">
-              <button type="button" disabled={pending} onClick={() => run(hireAgree)} className="inline-flex items-center gap-1.5 rounded-xl bg-cherry px-4 py-2 text-sm font-semibold text-white transition hover:bg-cherry-dark disabled:opacity-50">
-                <Check className="size-4" aria-hidden /> Agree
-              </button>
-              <button type="button" onClick={() => setChanging(true)} className="rounded-xl border border-input bg-background px-4 py-2 text-sm font-medium hover:bg-secondary">
-                Change it
-              </button>
-            </div>
-          ) : (
-            composer("What should change? The number, the deadline or the budget.", hireAnswer, SUGGESTIONS.change)
-          )}
-        </div>
-      )}
-
-      {canEdit && state.kind === "choose" && (
-        <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={pending} onClick={() => run(() => hireChoose("range"))} className="rounded-xl bg-cherry px-4 py-2 text-sm font-semibold text-white hover:bg-cherry-dark disabled:opacity-50">
-            Aim for {state.high}
-          </button>
-          <button type="button" disabled={pending} onClick={() => run(() => hireChoose("keep"))} className="rounded-xl border border-input bg-background px-4 py-2 text-sm font-medium hover:bg-secondary disabled:opacity-50">
-            Keep {state.target} anyway
-          </button>
-        </div>
-      )}
-
-      {state.kind === "planning" && (
-        <div className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-sm">
-          <div className="flex items-center justify-between gap-2">
-            <div className="text-xs font-semibold uppercase tracking-wide text-mocha">Step 5 · The plan</div>
-            {state.approvalId && <span className="rounded-full bg-[#fdf3e3] px-2 py-0.5 text-xs font-medium text-warn">Waiting for your OK</span>}
+            ) : (
+              composer("What should change? The number, the deadline or the budget.", hireAnswer, SUGGESTIONS.change)
+            )}
           </div>
-          {state.planSummary ? (
-            <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed">{state.planSummary}</pre>
-          ) : (
-            <p className="text-sm text-muted-foreground">The Manager is writing the plan and checking it against your menu, budget and the calendar.</p>
-          )}
-          {canEdit && state.approvalId && !changing && (
-            <div className="flex flex-wrap gap-2">
-              <button type="button" disabled={pending} onClick={() => run(() => hireApprovePlan(state.approvalId!))} className="inline-flex items-center gap-1.5 rounded-xl bg-cherry px-4 py-2 text-sm font-semibold text-white hover:bg-cherry-dark disabled:opacity-50">
-                <Check className="size-4" aria-hidden /> Approve the plan
-              </button>
-              <button type="button" onClick={() => setChanging(true)} className="rounded-xl border border-input bg-background px-4 py-2 text-sm font-medium hover:bg-secondary">
-                Ask for changes
-              </button>
-            </div>
-          )}
-          {canEdit && state.approvalId && changing && composer("What should the plan do differently?", (t) => hireChangePlan(state.approvalId!, t), ["Post more on Telegram and less on Instagram.", "No offers on Fridays."])}
-          {canEdit && !state.approvalId && (
-            <button type="button" disabled={pending} onClick={() => run(hireWritePlan)} className="rounded-xl bg-roast px-4 py-2 text-sm font-semibold text-cream hover:bg-espresso disabled:opacity-50">
-              {pending ? "Writing the plan…" : "Write the plan now"}
-            </button>
-          )}
-          <p className="text-xs text-muted-foreground">You approve the plan once. Each new discount still asks for your OK separately.</p>
-        </div>
-      )}
+        )}
 
-      {canEdit && (state.kind === "answer" || state.kind === "measure" || state.kind === "choose") && entries.length > 0 && (
-        <p className="flex items-center gap-1 text-xs text-muted-foreground">
-          <ArrowLeft className="size-3" aria-hidden /> You can go back to any earlier step with “Change”.
-        </p>
-      )}
-    </div>
+        {canEdit && state.kind === "choose" && (
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={pending} onClick={() => run(() => hireChoose("range"))} className={btnPrimary}>
+              Aim for {state.high}
+            </button>
+            <button type="button" disabled={pending} onClick={() => run(() => hireChoose("keep"))} className={btnSecondary}>
+              Keep {state.target} anyway
+            </button>
+          </div>
+        )}
+
+        {state.kind === "planning" && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="label-mono">Step 5 · The plan</span>
+              {state.approvalId && <span className="font-mono text-[10px] uppercase tracking-wider text-crema">waiting for your OK</span>}
+            </div>
+            {state.planSummary ? (
+              <pre className="max-h-64 overflow-y-auto whitespace-pre-wrap border border-line bg-background p-3 font-mono text-[12px] leading-relaxed text-muted-foreground">{state.planSummary}</pre>
+            ) : (
+              <p className="text-[13px] text-muted-foreground">The Manager is writing the plan and checking it against your menu, budget and the calendar.</p>
+            )}
+            {canEdit && state.approvalId && !changing && (
+              <div className="flex flex-wrap gap-2">
+                <button type="button" disabled={pending} onClick={() => run(() => hireApprovePlan(state.approvalId!))} className={btnPrimary}>
+                  <Check className="size-4" aria-hidden /> Approve the plan
+                </button>
+                <button type="button" onClick={() => setChanging(true)} className={btnSecondary}>
+                  Ask for changes
+                </button>
+              </div>
+            )}
+            {canEdit && state.approvalId && changing && composer("What should the plan do differently?", (t) => hireChangePlan(state.approvalId!, t), ["Post more on Telegram and less on Instagram.", "No offers on Fridays."])}
+            {canEdit && !state.approvalId && (
+              <button type="button" disabled={pending} onClick={() => run(hireWritePlan)} className={btnSecondary}>
+                {pending ? "Writing the plan…" : "Write the plan now"}
+              </button>
+            )}
+            <p className="text-[12px] text-dim">You approve the plan once. Each new discount still asks for your OK separately.</p>
+          </div>
+        )}
+
+        {state.kind === "active" && <p className="text-[13px] text-muted-foreground">The brief is signed. Buna reports every evening in Telegram.</p>}
+      </div>
+    </section>
   );
 }

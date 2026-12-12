@@ -13,6 +13,9 @@ import { nextWindowOccurrence, occurrenceLabel, untilLabel, offerWindowSchema, R
  * - a claim reserves budget, so redeemed + outstanding codes can never cost more than the campaign budget.
  */
 
+/** Claims on one campaign queue on its row lock; give a burst room to wait instead of failing. */
+const TX_OPTS = { maxWait: 20_000, timeout: 30_000 };
+
 export type ClaimResult =
   | { kind: "issued" | "existing"; code: string; offerText: string; when: string; until: string; campaign: Campaign }
   | { kind: "already_redeemed"; campaign: Campaign }
@@ -115,7 +118,7 @@ export async function claimCampaign(
           });
         }
         return { kind: "issued" as const, code, offerText: campaign.offerText!, when: occurrenceLabel(occ, now), until: untilLabel(occ, now), campaign };
-      });
+      }, TX_OPTS);
     } catch (e) {
       // A random code collided with another code at this business: try a new one.
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {

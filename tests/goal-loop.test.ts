@@ -142,7 +142,7 @@ describe.skipIf(!hasDb)("the goal loop, end to end (scripted model)", () => {
     await text(2001, code.code);
     expect(tgRecorder().textsTo(2001).at(-1)).toContain("Valid");
     await text(2001, code.code);
-    expect(tgRecorder().textsTo(2001).at(-1)).toContain("Already used");
+    expect(tgRecorder().textsTo(2001).at(-1)).toContain("Already redeemed");
     expect(await db.redemption.count({ where: { campaignId: campaign.id } })).toBe(1);
   });
 });

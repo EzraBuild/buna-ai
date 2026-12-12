@@ -167,6 +167,7 @@ model Business {
   arms             Arm[]
   competitors      Competitor[]
   jobs             Job[]
+  outbox           OutboxMessage[]
   agentRuns        AgentRun[]
   actionLogs       ActionLog[]
   alerts           Alert[]
@@ -444,6 +445,7 @@ enum ApprovalStatus {
   REJECTED
   CHANGE_REQUESTED
   EXPIRED
+  SUPERSEDED // its plan was replaced before it ran: can never run
 }
 
 model Approval {
@@ -1067,7 +1069,8 @@ model Job {
   attempts       Int       @default(0)
   maxAttempts    Int       @default(4)
   lockedAt       DateTime?
-  lockedBy       String?
+  lockedBy       String? // worker id plus a per-claim token: only this claim may finish the job
+  lockedUntil    DateTime? // the lease; a RUNNING job past its lease is picked up again
   lastError      String?
   result         Json?
   planTaskId     String?
@@ -1075,6 +1078,7 @@ model Job {
   finishedAt     DateTime?
 
   @@index([status, runAt])
+  @@index([status, lockedUntil])
   @@index([businessId, status])
   @@map("jobs")
 }
@@ -1213,4 +1217,39 @@ model SandboxMessage {
 
   @@index([chatId, createdAt])
   @@map("sandbox_messages")
+}
+
+// Every Telegram update we accepted, by update_id. Telegram retries anything that isn't a 2xx;
+// a second delivery of the same update finds its row here and is acknowledged without work.
+model ProcessedUpdate {
+  updateId   BigInt   @id
+  receivedAt DateTime @default(now())
+  jobId      String?
+
+  @@map("processed_updates")
+}
+
+// The outbox: every outside side effect (a Telegram message, a published post) is recorded here
+// before it happens, with a unique key. The dispatcher makes the call and stores the external id,
+// so a retry returns the stored result instead of sending or posting again.
+model OutboxMessage {
+  id         String    @id @default(cuid())
+  key        String    @unique
+  businessId String?
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  kind       String // telegram.send | platform.publish | ...
+  target     String? // chat id or platform
+  payload    Json?
+  status     String    @default("PENDING") // PENDING | SENDING | SENT | FAILED | UNCERTAIN
+  attempts   Int       @default(0)
+  externalId String? // Telegram message id, Facebook post id, ...
+  result     Json?
+  lastError  String?
+  leaseUntil DateTime?
+  createdAt  DateTime  @default(now())
+  sentAt     DateTime?
+
+  @@index([status, createdAt])
+  @@index([businessId, createdAt])
+  @@map("outbox")
 }

@@ -53,7 +53,7 @@ const en = {
   // Staff
   redeemOk: "✅ Valid. {offer}. Code {code} is now used.",
   redeemOkStamp: "✅ Valid. {offer}. Code {code} is now used. Stamp added ({stamps} of {goal}).",
-  redeemUsed: "❌ Already used at {time}. Don't accept it.",
+  redeemUsed: "❌ Already redeemed at {time}. Don't accept it.",
   redeemExpired: "❌ Expired: this offer ended {time}. Don't accept it.",
   redeemNotStarted: "❌ Not valid yet: this offer starts {time}.",
   redeemUnknown: "❌ I don't know the code {code}. Check it and send it again.",

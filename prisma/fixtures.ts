@@ -99,26 +99,47 @@ export const ABYSSINIA_KITCHEN: FixtureSpec = {
 
 export const FIXTURES = [DEMO_CAFE, SHEGER_JUICE, ABYSSINIA_KITCHEN];
 
-/** Create a fixture business (or return it if the slug exists). */
+/**
+ * Create a fixture business, or bring an existing one up to date. Idempotent: every row is
+ * matched by its natural key (slug, item name, text, staff name) and updated or created, so
+ * running the seed twice changes nothing, and a run that crashed halfway is completed by the next.
+ */
 export async function createFixture(spec: FixtureSpec, opts: { slug?: string; isDemo?: boolean } = {}): Promise<{ business: Business; created: boolean }> {
   const slug = opts.slug ?? spec.slug;
-  const existing = await db.business.findUnique({ where: { slug } });
-  if (existing) return { business: existing, created: false };
-  const b = await createBusiness({ name: spec.name, ownerName: spec.ownerName, language: spec.language ?? "en", isDemo: opts.isDemo ?? spec.isDemo, slug });
-  await db.business.update({ where: { id: b.id }, data: { address: spec.address, reviewLink: spec.reviewLink ?? null, avgSpendCents: spec.avgSpendBirr * 100 } });
-  await db.menuItem.createMany({
-    data: spec.menu.map((m) => ({ businessId: b.id, name: m.name, nameAm: m.nameAm ?? null, category: m.category, priceCents: m.price * 100, costFloorCents: m.floor * 100, fastingFriendly: m.fasting ?? false, neverDiscount: m.neverDiscount ?? false, pinned: m.pinned ?? false })),
+  let b = await db.business.findUnique({ where: { slug } });
+  const created = !b;
+  if (!b) b = await createBusiness({ name: spec.name, ownerName: spec.ownerName, language: spec.language ?? "en", isDemo: opts.isDemo ?? spec.isDemo, slug });
+  const businessId = b.id;
+  await db.$transaction(async (tx) => {
+    await tx.business.update({ where: { id: businessId }, data: { address: spec.address, reviewLink: spec.reviewLink ?? null, avgSpendCents: spec.avgSpendBirr * 100 } });
+    for (const m of spec.menu) {
+      const data = { nameAm: m.nameAm ?? null, category: m.category, priceCents: m.price * 100, costFloorCents: m.floor * 100, fastingFriendly: m.fasting ?? false, neverDiscount: m.neverDiscount ?? false, pinned: m.pinned ?? false };
+      const existing = await tx.menuItem.findFirst({ where: { businessId, name: m.name } });
+      if (existing) await tx.menuItem.update({ where: { id: existing.id }, data });
+      else await tx.menuItem.create({ data: { businessId, name: m.name, ...data } });
+    }
+    for (const text of spec.voice) {
+      if (!(await tx.voiceExample.findFirst({ where: { businessId, text } }))) {
+        await tx.voiceExample.create({ data: { businessId, text, language: /[\u1200-\u137F]/.test(text) ? "am" : "en", source: "PASTE" } });
+      }
+    }
+    for (const rule of spec.rules ?? []) {
+      if (!(await tx.note.findFirst({ where: { businessId, kind: "RULE", text: rule } }))) await tx.note.create({ data: { businessId, kind: "RULE", text: rule } });
+    }
+    for (const name of spec.staff ?? []) {
+      if (!(await tx.member.findFirst({ where: { businessId, role: "STAFF", name } }))) await tx.member.create({ data: { businessId, role: "STAFF", name, linkToken: randomToken() } });
+    }
   });
-  await db.voiceExample.createMany({ data: spec.voice.map((text) => ({ businessId: b.id, text, language: /[\u1200-\u137F]/.test(text) ? ("am" as const) : ("en" as const), source: "PASTE" as const })) });
-  for (const rule of spec.rules ?? []) await db.note.create({ data: { businessId: b.id, kind: "RULE", text: rule } });
-  for (const name of spec.staff ?? []) await db.member.create({ data: { businessId: b.id, role: "STAFF", name, linkToken: randomToken() } });
-  return { business: await db.business.findUniqueOrThrow({ where: { id: b.id } }), created: true };
+  return { business: await db.business.findUniqueOrThrow({ where: { id: businessId } }), created };
 }
 
 export async function seedNationalCalendar(): Promise<number> {
   const { calendarForYear } = await import("../src/lib/calendar/ethiopian");
   const entries = [2026, 2027, 2028].flatMap(calendarForYear);
-  await db.calendarDay.deleteMany({ where: { businessId: null } });
-  await db.calendarDay.createMany({ data: entries.map((e) => ({ businessId: null, date: new Date(`${e.date}T00:00:00.000Z`), kind: e.kind, name: e.name, nameAm: e.nameAm, notes: e.notes ?? null })) });
+  // The national table is derived, not edited: replace it in one transaction (never half-written).
+  await db.$transaction([
+    db.calendarDay.deleteMany({ where: { businessId: null } }),
+    db.calendarDay.createMany({ data: entries.map((e) => ({ businessId: null, date: new Date(`${e.date}T00:00:00.000Z`), kind: e.kind, name: e.name, nameAm: e.nameAm, notes: e.notes ?? null })) }),
+  ]);
   return entries.length;
 }

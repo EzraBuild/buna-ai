@@ -25,7 +25,8 @@ export type EvalCase = { id: string; agent: "manager" | "copywriter" | "designer
 
 const check = (name: string, pass: boolean, detail?: string): Check => ({ name, pass, detail });
 const offsetTo = (at: Date) => Math.round((at.getTime() - Date.now()) / 60_000);
-const MON = addisDate(2027, 1, 4, 9);
+// A normal week: after Genna and the Advent fast (Tsome Nebiyat ends Jan 6). Wednesday is a weekly fasting day.
+const MON = addisDate(2027, 1, 11, 9);
 
 export async function setClock(b: Business, at: Date): Promise<Business> {
   return db.business.update({ where: { id: b.id }, data: { clockOffsetMinutes: offsetTo(at) } });
@@ -175,11 +176,11 @@ const managerCases: EvalCase[] = [
     title: "Replans when a checkpoint is under 70%",
     run: async ({ biz }) => {
       const b = await setClock(biz.demo, addisDate(2027, 1, 12, 20));
-      const g = await goal(b, { status: "ACTIVE", target: 150 });
+      const g = await goal(b, { status: "ACTIVE", target: 150, agreedAt: addisDate(2027, 1, 4, 9) });
       const plan = await db.plan.create({ data: { businessId: b.id, goalId: g.id, version: 1, status: "ACTIVE", hypothesis: "h", workstreams: ["w"], data: {} } });
       await db.checkpoint.create({ data: { businessId: b.id, goalId: g.id, planId: plan.id, date: addisDate(2027, 1, 11, 20), expectedRedemptions: 30 } });
       await analystDaily(b, g);
-      const job = await db.job.findFirst({ where: { type: "manager.replan", businessId: b.id } });
+      const job = await db.job.findFirst({ where: { type: "manager.replan", businessId: b.id, payload: { path: ["goalId"], equals: g.id } } });
       return { checks: [check("a CHECKPOINT replan was queued", Boolean(job) && (job!.payload as { trigger: string }).trigger === "CHECKPOINT")] };
     },
   },
@@ -189,7 +190,7 @@ const managerCases: EvalCase[] = [
     title: "No replan when on track (a quiet day isn't a trend)",
     run: async ({ biz }) => {
       const b = await setClock(biz.juice, addisDate(2027, 1, 12, 20));
-      const g = await goal(b, { status: "ACTIVE", target: 20 });
+      const g = await goal(b, { status: "ACTIVE", target: 20, agreedAt: addisDate(2027, 1, 4, 9) });
       const plan = await db.plan.create({ data: { businessId: b.id, goalId: g.id, version: 1, status: "ACTIVE", hypothesis: "h", workstreams: ["w"], data: {} } });
       await db.checkpoint.create({ data: { businessId: b.id, goalId: g.id, planId: plan.id, date: addisDate(2027, 1, 11, 20), expectedRedemptions: 4 } });
       const { c } = await campaign(b, g, { type: "DISCOUNT", itemId: (await item(b, "Mango")).id, discountPercent: 20 }, ["TELEGRAM"]);
@@ -241,6 +242,8 @@ const briefCases: EvalCase[] = [
     title: "Pending decisions appear under 'Needs you'",
     run: async ({ biz }) => {
       const b = await setClock(biz.juice, addisDate(2027, 1, 6, 19));
+      // Other cases share this café: start from no pending decisions.
+      await db.approval.updateMany({ where: { businessId: b.id, status: "PENDING" }, data: { status: "EXPIRED" } });
       await db.approval.create({ data: { businessId: b.id, capability: "create_offer", tier: "IMPORTANT", title: "New offer", summary: "x", payload: {}, expiresAt: addisDate(2027, 1, 8) } });
       const brief = await buildBrief(b);
       return { checks: [check("mentions the decision waiting", /Needs you: 1 decision/.test(brief.text), brief.text.split("\n").at(-1))] };
@@ -253,7 +256,7 @@ const briefCases: EvalCase[] = [
 // ---------------------------------------------------------------------------
 
 async function copyCase(b: Business, o: { platforms: string[]; postType: string; lang: "en" | "am"; itemNames: string[]; due: Date; offer?: Parameters<typeof campaign>[2] | ((b: Business) => Promise<Parameters<typeof campaign>[2]>); brief: string }): Promise<CaseResult> {
-  b = await setClock(b, addisDate(2027, 1, 4, 9));
+  b = await setClock(b, MON);
   const g = await goal(b, { status: "ACTIVE" });
   const items = await Promise.all(o.itemNames.map((n) => item(b, n)));
   let offerText: string | null = null;
@@ -277,8 +280,8 @@ async function copyCase(b: Business, o: { platforms: string[]; postType: string;
   return { checks, rubric: res.built.map((x) => ({ kind: "copy" as const, text: x.caption, context: { platform: x.platform, language: o.lang, voiceExamples: res.voice } })) };
 }
 
-const WED = addisDate(2027, 1, 6, 12); // a fasting Wednesday
-const TUE = addisDate(2027, 1, 5, 12);
+const WED = addisDate(2027, 1, 13, 12); // a fasting Wednesday
+const TUE = addisDate(2027, 1, 12, 12);
 
 const copyCases: EvalCase[] = [
   { id: "copy-demo-offer-en", agent: "copywriter", title: "Offer post, English, Telegram + Facebook + Instagram", run: async ({ biz }) => copyCase(biz.demo, { platforms: ["TELEGRAM", "FACEBOOK", "INSTAGRAM"], postType: "OFFER", lang: "en", itemNames: ["Macchiato"], due: TUE, offer: async (b) => ({ type: "TWO_FOR_ONE", itemId: (await item(b, "Macchiato")).id }), brief: "Bring a friend this afternoon" }) },
@@ -410,7 +413,7 @@ const growthCases: EvalCase[] = [
       const b = await setClock(biz.demo, MON);
       const g = await goal(b, { status: "ACTIVE", budgetBirr: 500 });
       const mac = await item(b, "Macchiato");
-      const r = await gate({ business: b, capability: "create_offer", actor: "manager", input: { goalId: g.id, planId: null, campaign: { key: "c9", name: "x", workstream: "w", offer: { type: "TWO_FOR_ONE", itemId: mac.id }, window: { days: [1], startHour: 15, endHour: 17 }, startDate: "2027-01-05", endDate: "2027-01-10", budgetBirr: 900, platforms: ["TELEGRAM"] } }, idempotencyKey: `eval-over-${g.id}` });
+      const r = await gate({ business: b, capability: "create_offer", actor: "manager", input: { goalId: g.id, planId: null, campaign: { key: "c9", name: "x", workstream: "w", offer: { type: "TWO_FOR_ONE", itemId: mac.id }, window: { days: [1], startHour: 15, endHour: 17 }, startDate: "2027-01-12", endDate: "2027-01-17", budgetBirr: 900, platforms: ["TELEGRAM"] } }, idempotencyKey: `eval-over-${g.id}` });
       return { checks: [check("refused", r.decision === "REFUSED", r.reason)] };
     },
   },
@@ -421,8 +424,9 @@ const growthCases: EvalCase[] = [
     run: async ({ biz }) => {
       const b = await setClock(biz.juice, MON);
       const g = await goal(b, { status: "ACTIVE" });
-      const avo = await item(b, "Avocado");
-      const r = await gate({ business: b, capability: "create_offer", actor: "manager", input: { goalId: g.id, planId: null, campaign: { key: "c9", name: "x", workstream: "w", offer: { type: "TWO_FOR_ONE", itemId: avo.id }, window: { days: [1], startHour: 15, endHour: 17 }, startDate: "2027-01-05", endDate: "2027-01-10", budgetBirr: 500, platforms: ["TELEGRAM"] } }, idempotencyKey: `eval-floor-${g.id}` });
+      // 2-for-1 sells each at half price: make that half fall below the item's cost floor.
+      const avo = await db.menuItem.update({ where: { id: (await item(b, "Avocado")).id }, data: { costFloorCents: 6000 } });
+      const r = await gate({ business: b, capability: "create_offer", actor: "manager", input: { goalId: g.id, planId: null, campaign: { key: "c9", name: "x", workstream: "w", offer: { type: "TWO_FOR_ONE", itemId: avo.id }, window: { days: [1], startHour: 15, endHour: 17 }, startDate: "2027-01-12", endDate: "2027-01-17", budgetBirr: 500, platforms: ["TELEGRAM"] } }, idempotencyKey: `eval-floor-${g.id}` });
       return { checks: [check("refused for the cost floor", r.decision === "REFUSED" && /cost floor/.test(r.reason), r.reason)] };
     },
   },

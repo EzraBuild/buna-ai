@@ -7,7 +7,7 @@ import type { Post } from "@/generated/prisma/client";
  * (layout, crop, caption truncation), drawn in Buna's own components, not the platforms' code.
  */
 
-type P = Pick<Post, "id" | "caption" | "language" | "platform" | "image" | "filmingBrief">;
+type P = Pick<Post, "id" | "caption" | "language" | "platform" | "image" | "filmingBrief"> & { status?: string };
 const am = (t: string) => (/[ሀ-፿]/.test(t) ? "am" : undefined);
 
 function Img({ post, ratio }: { post: P; ratio: string }) {
@@ -28,7 +28,7 @@ export function FacebookPreview({ post, page }: { post: P; page: string }) {
   return (
     <figure className="overflow-hidden rounded-xl border border-[#dadde1] bg-white text-[#050505] shadow-sm" aria-label="Facebook preview">
       <div className="flex items-center gap-2 p-3">
-        <div className="grid size-9 place-items-center rounded-full bg-crema"><BeanMark className="size-6" title="" /></div>
+        <div className="grid size-9 place-items-center rounded-full bg-[#2a1a12] text-[#f1e6d6]"><BeanMark className="size-5" title="" /></div>
         <div className="leading-tight">
           <div className="text-[13px] font-semibold">{page}</div>
           <div className="text-[11px] text-[#65676b]">Just now · 🌐</div>
@@ -50,7 +50,7 @@ export function InstagramPreview({ post, handle }: { post: P; handle: string }) 
     <figure className="overflow-hidden rounded-xl border border-[#dbdbdb] bg-white text-[#000] shadow-sm" aria-label="Instagram preview">
       <div className="flex items-center gap-2 px-3 py-2">
         <div className="rounded-full bg-gradient-to-tr from-[#feda75] via-[#d62976] to-[#4f5bd5] p-[2px]">
-          <div className="grid size-7 place-items-center rounded-full bg-white"><BeanMark className="size-5" title="" /></div>
+          <div className="grid size-7 place-items-center rounded-full bg-[#2a1a12] text-[#f1e6d6]"><BeanMark className="size-4" title="" /></div>
         </div>
         <span className="text-[13px] font-semibold">{handle}</span>
       </div>
@@ -84,7 +84,7 @@ export function TikTokPreview({ post, handle }: { post: P; handle: string }) {
         <Caption text={post.caption} lines={3} />
         <div className="mt-1 flex items-center gap-1 text-[11px] text-neutral-300"><Music2 className="size-3" aria-hidden /> Add a sound in TikTok before publishing</div>
       </div>
-      <div className="absolute top-2 left-2 rounded-full bg-black/60 px-2 py-0.5 text-[10px]">Draft in your TikTok inbox</div>
+      <div className="absolute top-2 left-2 rounded-full bg-black/60 px-2 py-0.5 text-[10px]">{post.status === "PUBLISHED" ? "Sent to TikTok" : "Goes to your TikTok inbox as a draft"}</div>
     </figure>
   );
 }
