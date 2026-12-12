@@ -3,8 +3,8 @@
  *   npm run sim                         all 8 scenarios, scripted model, test database
  *   npm run sim -- --scenario steady    one scenario
  *   npm run sim -- --live               use Gemini instead of the scripted model
- *   npm run sim -- --business demo-cafe --scenario steady --main-db
- *                                       play the simulated month into the demo café (for the live demo)
+ *   npm run demo:month                  reset the demo café and play the simulated month into it,
+ *                                       with real images (for the live demo)
  */
 import { config } from "dotenv";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -19,6 +19,7 @@ const arg = (name: string) => {
 if (!arg("main-db") && process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 if (/localhost:5\d{4}/.test(process.env.DATABASE_URL ?? "") && !process.env.CI) process.env.DATABASE_POOL_MAX ||= "1";
 process.env.DEV_ALERT_CHAT_ID = "";
+if (process.argv.includes("--render")) process.env.BUNA_SKIP_RENDER = "0"; // the demo month renders real images
 process.env.BUNA_SKIP_RENDER ??= "1"; // rendering is tested on its own; the sim measures the runtime
 process.env.RATING_DELAY_MINUTES = "0";
 process.env.TELEGRAM_BOT_USERNAME ||= "buna_sim_bot";
