@@ -166,7 +166,7 @@ flowchart LR
 Operations:
 - **Roll back:** `vercel rollback`, or promote an earlier deployment in the Vercel dashboard. The Deploy workflow does this by itself when the smoke test fails.
 - **Rotate the token encryption key:** set the new `TOKEN_ENCRYPTION_KEY` and `TOKEN_ENCRYPTION_KEY_VERSION`, move the old key to `TOKEN_ENCRYPTION_PREVIOUS_KEYS` (`1:<base64>`), then run `npm run tokens:rotate`.
-- **Fill the demo café with a simulated month:** `npm run demo:month`. It resets the local demo café to its seed, then plays the steady scenario into it with real rendered images (labelled as simulated in the video). It refuses a non-local database unless you pass `--yes`.
+- **Fill the demo café with a simulated month:** `npm run demo:month`. It resets the demo café to its seed, then plays the steady scenario into it (labelled as simulated in the video). It refuses a non-local database unless you pass `--yes`. On a deployed database, follow it with `npm run demo:freeze -- --yes`. That unlinks the simulator's fake Telegram ids and takes the café out of the scheduler's daily duties, so the live bot never messages them; the month's data stays for the dashboard. The live demo was filled this way.
 
 ## Branches
 

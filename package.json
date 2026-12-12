@@ -19,6 +19,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "eval": "tsx evals/run.ts",
     "sim": "tsx sim/run.ts",
+    "demo:freeze": "tsx scripts/demo-freeze.ts",
     "demo:month": "tsx scripts/demo-reset.ts && tsx sim/run.ts --business demo-cafe --scenario steady --main-db --render",
     "telegram:setup": "tsx scripts/telegram-setup.ts"
   },
