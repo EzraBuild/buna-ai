@@ -28,7 +28,7 @@ export default async function Results() {
 
   return (
     <div className="space-y-5">
-      <PageHeader eyebrow="Results · all time" title="Results" subtitle="Customers through the door, counted by codes redeemed at the counter." />
+      <PageHeader title="Results" info="Customers through the door, all time, counted by codes redeemed at the counter. Each platform has its own tracked link, so platforms are compared on the same terms." />
       <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
         <Stat label="Offer opens" value={totals.opens} />
         <Stat label="Codes claimed" value={totals.claims} hint={totals.opens ? `${Math.round((totals.claims / totals.opens) * 100)}% of opens` : undefined} />
@@ -106,7 +106,7 @@ export default async function Results() {
         </div>
       </Card>
 
-      <div className="grid items-start gap-5 xl:grid-cols-2">
+      <div className="grid items-stretch gap-5 xl:grid-cols-2 [&>*]:h-full">
       <Card title="Offers: sales against discount cost" label="Economics">
         {econ.length === 0 ? (
           <p className="text-sm text-muted-foreground">No offers yet.</p>

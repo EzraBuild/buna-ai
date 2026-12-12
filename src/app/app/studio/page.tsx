@@ -102,7 +102,7 @@ export default async function Studio() {
   const done = all.filter((g) => !upcoming.includes(g)).reverse();
   return (
     <div className="space-y-5">
-      <PageHeader eyebrow={`Post studio · ${upcoming.length} upcoming`} title="Post studio" subtitle="Each platform's version side by side, as it will look there. Prices and offers are filled in by code from the menu." />
+      <PageHeader title="Post studio" subtitle={`${upcoming.length} upcoming`} info="Each platform's version side by side, as it will look there. Prices and offers are filled in by code from the menu, never by the model." />
       {upcoming.length === 0 && done.length === 0 && (
         <Empty title="No posts yet" icon={<ImageIcon className="size-5" aria-hidden />}>
           Once the plan is approved, the Copywriter and Designer prepare each post a day ahead, for every platform you use.
