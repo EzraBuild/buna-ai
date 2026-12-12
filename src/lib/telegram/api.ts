@@ -132,7 +132,31 @@ export function escapeHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-export async function sendMessage(
+/**
+ * Inside a job (or the processing of an update), every send goes through the outbox under a
+ * deterministic key: the job id plus a fingerprint of the chat and content, plus how many times
+ * that same content was sent in this execution. A retried job finds the message already SENT and
+ * gets the stored result back, so nothing is sent twice. Outside a job (a dashboard click) the
+ * send goes straight out.
+ */
+async function viaOutbox(method: string, chatId: string | number, fingerprintSource: string, send: () => Promise<SentMessage>): Promise<SentMessage> {
+  const { currentContext } = await import("@/lib/context");
+  const ctx = currentContext();
+  if (!ctx?.sends || !ctx.jobId) return send();
+  const { createHash } = await import("node:crypto");
+  const fp = createHash("sha256").update(`${method}|${chatId}|${fingerprintSource}`).digest("hex").slice(0, 20);
+  const n = (ctx.sends.get(fp) ?? 0) + 1;
+  ctx.sends.set(fp, n);
+  const { once } = await import("@/lib/outbox");
+  const res = await once(`tg:job:${ctx.jobId}:${fp}:${n}`, { businessId: ctx.businessId ?? null, kind: "telegram.send", target: String(chatId) }, async () => {
+    const m = await send();
+    return { externalId: String(m.message_id), result: { message_id: m.message_id, chat: { id: m.chat?.id ?? chatId } } };
+  });
+  return (res.result as SentMessage | null) ?? { message_id: 0, chat: { id: chatId } };
+}
+
+/** Send without the outbox (the outbox dispatcher itself uses this). */
+export async function rawSendMessage(
   chatId: string | number,
   text: string,
   opts: { keyboard?: InlineKeyboard; html?: boolean; disablePreview?: boolean; protect?: boolean } = {},
@@ -146,6 +170,14 @@ export async function sendMessage(
     link_preview_options: opts.disablePreview === false ? undefined : { is_disabled: true },
     protect_content: opts.protect,
   });
+}
+
+export async function sendMessage(
+  chatId: string | number,
+  text: string,
+  opts: { keyboard?: InlineKeyboard; html?: boolean; disablePreview?: boolean; protect?: boolean } = {},
+): Promise<SentMessage> {
+  return viaOutbox("sendMessage", chatId, `${text}|${JSON.stringify(opts.keyboard ?? null)}`, () => rawSendMessage(chatId, text, opts));
 }
 
 export async function sendPhoto(
@@ -164,13 +196,12 @@ export async function sendPhoto(
     parse_mode: opts.html ? "HTML" : undefined,
     reply_markup: opts.keyboard,
   };
-  if ("url" in photo) return transport.call<SentMessage>("sendPhoto", { ...params, photo: photo.url });
-  return transport.call<SentMessage>("sendPhoto", params, {
-    field: "photo",
-    data: photo.data,
-    filename: photo.filename,
-    mime: "image/png",
-  });
+  const photoId = "url" in photo ? photo.url : `${photo.filename}:${photo.data.length}`;
+  return viaOutbox("sendPhoto", chatId, `${photoId}|${caption}|${JSON.stringify(opts.keyboard ?? null)}`, () =>
+    "url" in photo
+      ? transport.call<SentMessage>("sendPhoto", { ...params, photo: photo.url })
+      : transport.call<SentMessage>("sendPhoto", params, { field: "photo", data: photo.data, filename: photo.filename, mime: "image/png" }),
+  );
 }
 
 export async function editKeyboard(chatId: string | number, messageId: number | string, keyboard?: InlineKeyboard): Promise<void> {
