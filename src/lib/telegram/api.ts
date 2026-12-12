@@ -1,0 +1,215 @@
+import { requireEnv } from "@/lib/env";
+
+/**
+ * Raw Telegram Bot API client (Bot API 10.x). All calls go through a transport so tests
+ * and the simulator capture messages instead of sending them.
+ */
+
+export type InlineButton =
+  | { text: string; callback_data: string; style?: "danger" | "success" | "primary" }
+  | { text: string; url: string };
+export type InlineKeyboard = { inline_keyboard: InlineButton[][] };
+
+export class TelegramError extends Error {
+  constructor(
+    public readonly method: string,
+    public readonly code: number,
+    public readonly description: string,
+    public readonly retryAfter?: number,
+  ) {
+    super(`Telegram ${method} failed (${code}): ${description}`);
+    this.name = "TelegramError";
+  }
+  /** The user blocked the bot or deleted their account: stop messaging them. */
+  get isBlocked(): boolean {
+    return this.code === 403;
+  }
+  get isRateLimited(): boolean {
+    return this.code === 429;
+  }
+}
+
+export interface TelegramTransport {
+  call<T = unknown>(method: string, params: Record<string, unknown>, file?: { field: string; data: Uint8Array; filename: string; mime: string }): Promise<T>;
+}
+
+class HttpTransport implements TelegramTransport {
+  async call<T>(method: string, params: Record<string, unknown>, file?: { field: string; data: Uint8Array; filename: string; mime: string }): Promise<T> {
+    const token = requireEnv("TELEGRAM_BOT_TOKEN", "Telegram");
+    const url = `https://api.telegram.org/bot${token}/${method}`;
+    let res: Response;
+    if (file) {
+      const form = new FormData();
+      for (const [k, v] of Object.entries(params)) {
+        if (v === undefined) continue;
+        form.append(k, typeof v === "object" ? JSON.stringify(v) : String(v));
+      }
+      form.append(file.field, new Blob([new Uint8Array(file.data)], { type: file.mime }), file.filename);
+      res = await fetch(url, { method: "POST", body: form, signal: AbortSignal.timeout(20_000) });
+    } else {
+      res = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(params),
+        signal: AbortSignal.timeout(15_000),
+      });
+    }
+    const body = (await res.json().catch(() => ({ ok: false, description: `HTTP ${res.status}` }))) as {
+      ok: boolean;
+      result?: T;
+      error_code?: number;
+      description?: string;
+      parameters?: { retry_after?: number };
+    };
+    if (!body.ok) {
+      throw new TelegramError(method, body.error_code ?? res.status, body.description ?? "unknown error", body.parameters?.retry_after);
+    }
+    return body.result as T;
+  }
+}
+
+/** Records every call; used by tests and the simulator. */
+export class RecordingTransport implements TelegramTransport {
+  calls: { method: string; params: Record<string, unknown>; hasFile: boolean }[] = [];
+  private nextMessageId = 1000;
+  failFor: ((method: string, params: Record<string, unknown>) => TelegramError | null) | null = null;
+  async call<T>(method: string, params: Record<string, unknown>, file?: { field: string }): Promise<T> {
+    const failure = this.failFor?.(method, params);
+    if (failure) throw failure;
+    this.calls.push({ method, params, hasFile: Boolean(file) });
+    if (method.startsWith("send")) return { message_id: this.nextMessageId++, chat: { id: params.chat_id } } as T;
+    if (method === "getMe") return { id: 1, username: "buna_test_bot", is_bot: true } as T;
+    return true as T;
+  }
+  textsTo(chatId: string | number): string[] {
+    return this.calls
+      .filter((c) => String(c.params.chat_id) === String(chatId))
+      .map((c) => String(c.params.text ?? c.params.caption ?? ""));
+  }
+  clear() {
+    this.calls = [];
+  }
+}
+
+function defaultTransport(): TelegramTransport {
+  if (process.env.TELEGRAM_SANDBOX === "1") {
+    // Loaded lazily so the real HTTP path never imports the database for transport.
+    return new LazySandbox();
+  }
+  return new HttpTransport();
+}
+
+class LazySandbox implements TelegramTransport {
+  private inner: TelegramTransport | null = null;
+  async call<T>(method: string, params: Record<string, unknown>, file?: { field: string; data: Uint8Array; filename: string; mime: string }): Promise<T> {
+    if (!this.inner) this.inner = new (await import("@/lib/telegram/sandbox")).SandboxTransport();
+    return this.inner.call<T>(method, params, file);
+  }
+}
+
+let transport: TelegramTransport = defaultTransport();
+
+export function setTelegramTransport(t: TelegramTransport): void {
+  transport = t;
+}
+export function resetTelegramTransport(): void {
+  transport = defaultTransport();
+}
+export function getTelegramTransport(): TelegramTransport {
+  return transport;
+}
+
+export async function tg<T = unknown>(method: string, params: Record<string, unknown>): Promise<T> {
+  return transport.call<T>(method, params);
+}
+
+type SentMessage = { message_id: number; chat: { id: number | string } };
+
+const TEXT_LIMIT = 4096;
+export const CAPTION_LIMIT = 1024;
+
+export function escapeHtml(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+export async function sendMessage(
+  chatId: string | number,
+  text: string,
+  opts: { keyboard?: InlineKeyboard; html?: boolean; disablePreview?: boolean; protect?: boolean } = {},
+): Promise<SentMessage> {
+  const body = text.length > TEXT_LIMIT ? `${text.slice(0, TEXT_LIMIT - 1)}…` : text;
+  return transport.call<SentMessage>("sendMessage", {
+    chat_id: chatId,
+    text: body,
+    parse_mode: opts.html ? "HTML" : undefined,
+    reply_markup: opts.keyboard,
+    link_preview_options: opts.disablePreview === false ? undefined : { is_disabled: true },
+    protect_content: opts.protect,
+  });
+}
+
+export async function sendPhoto(
+  chatId: string | number,
+  photo: { url: string } | { data: Uint8Array; filename: string },
+  caption: string,
+  opts: { keyboard?: InlineKeyboard; html?: boolean } = {},
+): Promise<SentMessage> {
+  if (caption.length > CAPTION_LIMIT) {
+    // Never truncate a caption silently: it might cut a price. Callers must fit the limit.
+    throw new Error(`Caption is ${caption.length} characters; Telegram allows ${CAPTION_LIMIT}.`);
+  }
+  const params = {
+    chat_id: chatId,
+    caption,
+    parse_mode: opts.html ? "HTML" : undefined,
+    reply_markup: opts.keyboard,
+  };
+  if ("url" in photo) return transport.call<SentMessage>("sendPhoto", { ...params, photo: photo.url });
+  return transport.call<SentMessage>("sendPhoto", params, {
+    field: "photo",
+    data: photo.data,
+    filename: photo.filename,
+    mime: "image/png",
+  });
+}
+
+export async function editKeyboard(chatId: string | number, messageId: number | string, keyboard?: InlineKeyboard): Promise<void> {
+  await transport
+    .call("editMessageReplyMarkup", { chat_id: chatId, message_id: Number(messageId), reply_markup: keyboard ?? { inline_keyboard: [] } })
+    .catch((e: unknown) => {
+      // "message is not modified" is fine; anything else is surfaced.
+      if (e instanceof TelegramError && /not modified/i.test(e.description)) return;
+      throw e;
+    });
+}
+
+export async function editText(chatId: string | number, messageId: number | string, text: string, keyboard?: InlineKeyboard): Promise<void> {
+  await transport
+    .call("editMessageText", { chat_id: chatId, message_id: Number(messageId), text, reply_markup: keyboard })
+    .catch((e: unknown) => {
+      if (e instanceof TelegramError && /not modified/i.test(e.description)) return;
+      throw e;
+    });
+}
+
+export async function answerCallback(callbackQueryId: string, text?: string, alert = false): Promise<void> {
+  await transport.call("answerCallbackQuery", { callback_query_id: callbackQueryId, text, show_alert: alert });
+}
+
+export async function downloadFile(fileId: string): Promise<{ data: Uint8Array; path: string }> {
+  const file = await transport.call<{ file_path?: string }>("getFile", { file_id: fileId });
+  if (!file.file_path) throw new Error("Telegram returned no file path.");
+  const token = requireEnv("TELEGRAM_BOT_TOKEN", "Telegram");
+  const res = await fetch(`https://api.telegram.org/file/bot${token}/${file.file_path}`, { signal: AbortSignal.timeout(20_000) });
+  if (!res.ok) throw new Error(`Telegram file download failed: HTTP ${res.status}`);
+  return { data: new Uint8Array(await res.arrayBuffer()), path: file.file_path };
+}
+
+export function botUsername(): string {
+  return requireEnv("TELEGRAM_BOT_USERNAME", "Telegram deep links").replace(/^@/, "");
+}
+
+export function deepLink(startParam: string): string {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(startParam)) throw new Error(`Invalid Telegram start parameter: ${startParam}`);
+  return `https://t.me/${botUsername()}?start=${startParam}`;
+}

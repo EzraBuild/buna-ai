@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: buna_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CI: "true"
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/buna_test
+      DIRECT_URL: postgres://postgres:postgres@localhost:5432/buna_test
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/buna_test
+      BETTER_AUTH_SECRET: ci-only-secret-not-used-in-production-xxxxxxxx
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx prisma migrate deploy
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  evals:
+    # Every pull request that touches prompts or agent code (and every push to main).
+    runs-on: ubuntu-latest
+    needs: test
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: buna_eval
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CI: "true"
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/buna_eval
+      DIRECT_URL: postgres://postgres:postgres@localhost:5432/buna_eval
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/buna_eval
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      EVAL_ALERT_CHAT_ID: ${{ secrets.DEV_ALERT_CHAT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Did prompts or agent code change?
+        id: changed
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then echo "agents=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          git diff --name-only origin/${{ github.base_ref }}...HEAD | grep -E '^(src/lib/(agents|ai|runtime|content|attribution)|evals|sim)/' && echo "agents=true" >> "$GITHUB_OUTPUT" || echo "agents=false" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        if: steps.changed.outputs.agents == 'true'
+        with:
+          node-version: 24
+          cache: npm
+      - if: steps.changed.outputs.agents == 'true'
+        run: npm ci && npx prisma migrate deploy
+      - name: Evals (code checks, scripted model)
+        if: steps.changed.outputs.agents == 'true'
+        run: npm run eval
+      - name: Evals (live Gemini + rubric judge)
+        if: steps.changed.outputs.agents == 'true' && env.GEMINI_API_KEY != ''
+        run: npm run eval -- --live
+      - name: Simulator (8 scenarios, four simulated weeks each)
+        if: steps.changed.outputs.agents == 'true'
+        run: npm run sim
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.changed.outputs.agents == 'true'
+        with:
+          name: eval-results
+          path: .eval-output/

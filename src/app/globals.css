@@ -1,0 +1,175 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/*
+ * Buna's look: roasted coffee browns on cream, with one strong accent (coffee-cherry red)
+ * used sparingly for the main call to action and focus. Status colours are reserved for
+ * status and always come with an icon and a label.
+ */
+
+@theme inline {
+  --font-sans: var(--font-figtree), var(--font-ethiopic), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-fraunces), var(--font-ethiopic), ui-serif, Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Brand */
+  --color-espresso: #2a1a12;
+  --color-roast: #4a2c1d;
+  --color-mocha: #7a4e33;
+  --color-latte: #b98d6a;
+  --color-crema: #f1e6d6;
+  --color-cream: #fbf6ef;
+  --color-cherry: #c2412d;
+  --color-cherry-dark: #9e3221;
+  /* Status (reserved) */
+  --color-good: #1f7a4d;
+  --color-warn: #a15c07;
+  --color-bad: #a3243a;
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+
+  --animate-rise: rise 0.35s ease-out both;
+  --animate-fade: fade 0.25s ease-out both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+:root {
+  --radius: 0.75rem;
+  --background: #fbf6ef;
+  --foreground: #2a1a12;
+  --card: #fffdf9;
+  --card-foreground: #2a1a12;
+  --popover: #fffdf9;
+  --popover-foreground: #2a1a12;
+  --primary: #4a2c1d;
+  --primary-foreground: #fbf6ef;
+  --secondary: #f1e6d6;
+  --secondary-foreground: #4a2c1d;
+  --muted: #f3ebdf;
+  --muted-foreground: #6b5747;
+  --accent: #f1e6d6;
+  --accent-foreground: #4a2c1d;
+  --destructive: #b42318;
+  --border: #e6d9c6;
+  --input: #d9c7af;
+  --ring: #c2412d;
+  --chart-1: #4a2c1d;
+  --chart-2: #7a4e33;
+  --chart-3: #b98d6a;
+  --chart-4: #dcc3a5;
+  --chart-5: #c2412d;
+  --sidebar: #fbf6ef;
+  --sidebar-foreground: #2a1a12;
+  --sidebar-primary: #4a2c1d;
+  --sidebar-primary-foreground: #fbf6ef;
+  --sidebar-accent: #f1e6d6;
+  --sidebar-accent-foreground: #4a2c1d;
+  --sidebar-border: #e6d9c6;
+  --sidebar-ring: #c2412d;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "ss01";
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-heading tracking-tight;
+    font-variation-settings: "SOFT" 60;
+  }
+  /* Amharic needs a little more line height, and never the Latin display face. */
+  :lang(am),
+  .ethiopic {
+    line-height: 1.75;
+    font-family: var(--font-ethiopic), var(--font-figtree), sans-serif;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: #e9c9a8;
+    color: #2a1a12;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Subtle paper grain for brand surfaces. */
+.grain {
+  background-image: radial-gradient(rgba(74, 44, 29, 0.05) 1px, transparent 1px);
+  background-size: 14px 14px;
+}

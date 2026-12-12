@@ -1,0 +1,117 @@
+import { db } from "@/lib/db";
+import { requireAccess } from "@/lib/access";
+import { Badge, Card, Empty, PageHeader, buttonClass } from "@/components/base";
+import { Clapperboard, ImageIcon } from "lucide-react";
+import { FacebookPreview, InstagramPreview, TelegramPreview, TikTokPreview } from "./previews";
+import { EditPostForm, RunButton } from "@/components/client";
+import { postDecision } from "../actions";
+import { businessNow, dayTimeLabel, shortDate } from "@/lib/time";
+import type { Post } from "@/generated/prisma/client";
+
+const platformName = (p: string) => (p === "TIKTOK" ? "TikTok" : p.charAt(0) + p.slice(1).toLowerCase());
+const tone = (s: string) => (s === "PUBLISHED" ? "good" : s === "PENDING_APPROVAL" ? "warn" : s === "FAILED" || s === "PAUSED" ? "bad" : s === "KIT" ? "info" : "neutral");
+
+function Group({ posts, canEdit, names }: { posts: Post[]; canEdit: boolean; names: { page: string; handle: string; channel: string } }) {
+  const first = posts[0];
+  const pending = posts.some((p) => p.status === "PENDING_APPROVAL");
+  const order = ["TELEGRAM", "FACEBOOK", "INSTAGRAM", "TIKTOK"];
+  const sorted = [...posts].sort((a, b) => order.indexOf(a.platform) - order.indexOf(b.platform));
+  return (
+    <Card
+      title={
+        <span className="flex flex-wrap items-center gap-2">
+          <span>{dayTimeLabel(first.scheduledAt)}, {shortDate(first.scheduledAt)}</span>
+          <Badge>{first.postType.toLowerCase().replace(/_/g, " ")}</Badge>
+          <Badge tone={first.language === "am" ? "brand" : "neutral"}>{first.language === "am" ? "አማርኛ" : "English"}</Badge>
+          {first.edited && <Badge tone="info">edited by you</Badge>}
+        </span>
+      }
+      description={pending ? "Waiting for your OK. At level 2 it goes out on time unless you edit or skip it." : undefined}
+      action={
+        pending && (
+          <span className="flex flex-wrap items-start gap-2">
+            <RunButton run={postDecision.bind(null, first.groupId, "approve")} label="Approve" className={buttonClass.accent} disabled={!canEdit} />
+            <RunButton run={postDecision.bind(null, first.groupId, "skip")} label="Skip" className={buttonClass.secondary} disabled={!canEdit} />
+            <EditPostForm groupId={first.groupId} initial={first.caption} disabled={!canEdit} />
+          </span>
+        )
+      }
+    >
+      <div className="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {sorted.map((p) => {
+          const brief = p.filmingBrief as { hook: string; shots: { shot: string; seconds: number }[]; codeWord: string | null } | null;
+          return (
+            <div key={p.id} className="space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold">{platformName(p.platform)}</span>
+                <Badge tone={tone(p.status)}>{statusLabel(p.status)}</Badge>
+              </div>
+              {p.platform === "FACEBOOK" && <FacebookPreview post={p} page={names.page} />}
+              {p.platform === "INSTAGRAM" && <InstagramPreview post={p} handle={names.handle} />}
+              {p.platform === "TIKTOK" && <TikTokPreview post={p} handle={names.handle} />}
+              {p.platform === "TELEGRAM" && <TelegramPreview post={p} channel={names.channel} />}
+              {brief && (
+                <div className="rounded-xl border border-border bg-secondary/50 p-3 text-xs">
+                  <div className="mb-1 flex items-center gap-1 font-semibold"><Clapperboard className="size-3.5" aria-hidden /> Filming brief</div>
+                  <div>Hook: {brief.hook}</div>
+                  <ol className="mt-1 list-inside list-decimal space-y-0.5">
+                    {brief.shots.map((s, i) => (
+                      <li key={i}>{s.shot} ({s.seconds}s)</li>
+                    ))}
+                  </ol>
+                  {brief.codeWord && <div className="mt-1">Code word staff accept: <span className="font-mono font-semibold">{brief.codeWord}</span></div>}
+                </div>
+              )}
+              {p.lastError && p.status !== "PUBLISHED" && <p className="text-xs text-bad">{p.lastError}</p>}
+              {p.externalUrl && (
+                <a href={p.externalUrl} target="_blank" rel="noreferrer" className="text-xs font-medium text-roast underline">
+                  View on {platformName(p.platform)}
+                </a>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <p className="mt-3 text-[11px] text-muted-foreground">Written by {first.promptVersion ?? "you"}. Prices and the offer were filled in by code from the menu and the approved offer.</p>
+    </Card>
+  );
+}
+
+const statusLabel = (s: string) =>
+  ({ PENDING_APPROVAL: "needs your OK", APPROVED: "scheduled", PUBLISHED: "published", PUBLISHING: "publishing", KIT: "post by hand", SKIPPED: "skipped", PAUSED: "paused", FAILED: "failed", DRAFT: "draft" })[s] ?? s.toLowerCase();
+
+export default async function Studio() {
+  const { business, canEdit } = await requireAccess();
+  const now = businessNow(business);
+  const accounts = await db.platformAccount.findMany({ where: { businessId: business.id } });
+  const ig = accounts.find((a) => a.platform === "INSTAGRAM")?.displayName?.replace(/^@/, "");
+  const names = {
+    page: accounts.find((a) => a.platform === "FACEBOOK")?.displayName ?? business.name,
+    handle: ig ?? business.slug.replace(/-/g, "_"),
+    channel: business.telegramChannelTitle ?? business.name,
+  };
+  const posts = await db.post.findMany({ where: { businessId: business.id, OR: [{ scheduledAt: { gte: new Date(now.getTime() - 7 * 86_400_000) } }, { status: { in: ["PENDING_APPROVAL", "APPROVED"] } }] }, orderBy: { scheduledAt: "asc" }, take: 200 });
+  const groups = new Map<string, Post[]>();
+  for (const p of posts) groups.set(p.groupId, [...(groups.get(p.groupId) ?? []), p]);
+  const all = [...groups.values()];
+  const upcoming = all.filter((g) => g.some((p) => ["PENDING_APPROVAL", "APPROVED", "DRAFT", "PAUSED"].includes(p.status)));
+  const done = all.filter((g) => !upcoming.includes(g)).reverse();
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Post studio" subtitle="Each platform's version side by side. Prices and offers are filled in by code from the menu." />
+      {upcoming.length === 0 && done.length === 0 && (
+        <Empty title="No posts yet" icon={<ImageIcon className="size-5" aria-hidden />}>
+          Once the plan is approved, the Copywriter and Designer prepare each post a day ahead, for every platform you use.
+        </Empty>
+      )}
+      {upcoming.length > 0 && <h2 className="font-sans text-sm font-semibold tracking-normal text-mocha">Upcoming</h2>}
+      {upcoming.map((g) => (
+        <Group key={g[0].groupId} posts={g} canEdit={canEdit} names={names} />
+      ))}
+      {done.length > 0 && <h2 className="font-sans text-sm font-semibold tracking-normal text-mocha">Last 7 days</h2>}
+      {done.slice(0, 20).map((g) => (
+        <Group key={g[0].groupId} posts={g} canEdit={canEdit} names={names} />
+      ))}
+    </div>
+  );
+}

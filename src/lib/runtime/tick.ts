@@ -1,0 +1,49 @@
+import { db } from "@/lib/db";
+import { recoverStuck } from "@/lib/jobs/queue";
+import { drain } from "@/lib/jobs/runner";
+import { alertDeveloper } from "@/lib/alerts";
+import { expireCodes } from "@/lib/attribution/claim";
+
+/**
+ * The scheduler's heartbeat (cron-job.org, every 5 minutes). Each step is idempotent:
+ * duties are queued with keys like "brief:<business>:<day>", so a late or repeated tick
+ * never sends anything twice.
+ */
+export type TickSummary = {
+  recovered: number;
+  businesses: number;
+  scheduled: number;
+  jobs: { ran: number; done: number; retried: number; dead: number };
+  errors: string[];
+  ms: number;
+};
+
+export async function runTick(opts: { maxMs?: number; workerId?: string } = {}): Promise<TickSummary> {
+  const started = Date.now();
+  const maxMs = opts.maxMs ?? 50_000;
+  const workerId = opts.workerId ?? `tick-${started}`;
+  const errors: string[] = [];
+
+  const stuck = await recoverStuck();
+  for (const j of stuck) {
+    await alertDeveloper({ kind: "job_stuck", message: `Job ${j.type} (${j.id}) was stuck for over 15 minutes and has been re-queued.`, businessId: j.businessId, dedupeKey: `stuck:${j.id}:${j.attempts}` });
+  }
+
+  const businesses = await db.business.findMany({ where: { setupCompletedAt: { not: null } }, orderBy: { createdAt: "asc" } });
+  let scheduled = 0;
+  for (const business of businesses) {
+    try {
+      await expireCodes(business);
+      const { scheduleDuties } = await import("@/lib/runtime/duties");
+      scheduled += await scheduleDuties(business);
+    } catch (e) {
+      const message = `${business.name}: ${e instanceof Error ? e.message : String(e)}`;
+      errors.push(message);
+      await alertDeveloper({ kind: "tick_business_error", message, businessId: business.id, dedupeKey: `tick-err:${business.id}:${new Date().toISOString().slice(0, 13)}` });
+    }
+    if (Date.now() - started > maxMs / 2) break; // leave time to run jobs
+  }
+
+  const jobs = await drain({ maxMs: Math.max(5_000, maxMs - (Date.now() - started)), workerId });
+  return { recovered: stuck.length, businesses: businesses.length, scheduled, jobs, errors, ms: Date.now() - started };
+}

@@ -1,0 +1,151 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { requireOwner } from "@/lib/access";
+import { decideApproval } from "@/lib/runtime/approvals";
+import { approvePosts, skipPosts, applyOwnerEdit } from "@/lib/content/review";
+import { decideBooking } from "@/lib/customers/bookings";
+import { sendMessage } from "@/lib/telegram/api";
+import { logMessage } from "@/lib/customers/conversations";
+import { t } from "@/lib/telegram/messages";
+import { dbDate } from "@/lib/time";
+import { toCents } from "@/lib/money";
+
+/** Dashboard actions. Each checks the owner and that the object belongs to their business. */
+
+export type Result = { ok: true; message?: string } | { ok: false; error: string };
+
+const err = (e: unknown): Result => ({ ok: false, error: e instanceof Error ? e.message : String(e) });
+
+export async function decide(approvalId: string, decision: "approve" | "reject"): Promise<Result> {
+  try {
+    const { user, business } = await requireOwner();
+    const a = await db.approval.findUnique({ where: { id: approvalId } });
+    if (!a || a.businessId !== business.id) return { ok: false, error: "Not found." };
+    const r = await decideApproval(approvalId, decision, { userId: user.id });
+    revalidatePath("/app", "layout");
+    return r.ok ? { ok: true, message: r.message } : { ok: false, error: r.message };
+  } catch (e) {
+    return err(e);
+  }
+}
+
+export async function postDecision(groupId: string, action: "approve" | "skip"): Promise<Result> {
+  try {
+    const { business } = await requireOwner();
+    const n = action === "approve" ? await approvePosts(business, groupId) : await skipPosts(business, groupId);
+    revalidatePath("/app", "layout");
+    return n ? { ok: true, message: action === "approve" ? "Approved." : "Skipped." } : { ok: false, error: "Already handled." };
+  } catch (e) {
+    return err(e);
+  }
+}
+
+export async function editPost(groupId: string, text: string): Promise<Result> {
+  try {
+    const { business } = await requireOwner();
+    const r = await applyOwnerEdit(business, groupId, z.string().trim().min(5).max(2000).parse(text));
+    revalidatePath("/app/studio");
+    return r.ok ? { ok: true, message: r.message } : { ok: false, error: r.message };
+  } catch (e) {
+    return err(e);
+  }
+}
+
+export async function booking(bookingId: string, confirm: boolean): Promise<Result> {
+  try {
+    const { business } = await requireOwner();
+    const msg = await decideBooking(business, bookingId, confirm);
+    revalidatePath("/app/customers");
+    return { ok: true, message: msg };
+  } catch (e) {
+    return err(e);
+  }
+}
+
+export async function replyToCustomer(conversationId: string, text: string): Promise<Result> {
+  try {
+    const { business } = await requireOwner();
+    const conv = await db.conversation.findUnique({ where: { id: conversationId }, include: { customer: true } });
+    if (!conv || conv.businessId !== business.id || !conv.customer) return { ok: false, error: "Not found." };
+    const body = z.string().trim().min(1).max(2000).parse(text);
+    await sendMessage(conv.customer.telegramUserId, `${t(conv.customer.language, "ownerReplyPrefix", { cafe: business.name })}${body}`);
+    await logMessage(business, conv.id, "owner", body);
+    await db.conversation.update({ where: { id: conv.id }, data: { status: "OPEN" } });
+    revalidatePath("/app/customers");
+    return { ok: true, message: "Sent." };
+  } catch (e) {
+    return err(e);
+  }
+}
+
+export async function closeConversation(conversationId: string): Promise<Result> {
+  const { business } = await requireOwner();
+  await db.conversation.updateMany({ where: { id: conversationId, businessId: business.id }, data: { status: "CLOSED" } });
+  revalidatePath("/app/customers");
+  return { ok: true };
+}
+
+export async function saveDailyStat(_: Result | null, formData: FormData): Promise<Result> {
+  try {
+    const { business } = await requireOwner();
+    const d = z
+      .object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), customers: z.coerce.number().int().min(0).max(100000), salesBirr: z.union([z.literal(""), z.coerce.number().min(0)]).optional() })
+      .parse({ date: formData.get("date"), customers: formData.get("customers"), salesBirr: formData.get("salesBirr") ?? "" });
+    const salesCents = d.salesBirr === "" || d.salesBirr === undefined ? null : toCents(d.salesBirr);
+    await db.dailyStat.upsert({
+      where: { businessId_date: { businessId: business.id, date: dbDate(d.date) } },
+      create: { businessId: business.id, date: dbDate(d.date), customers: d.customers, salesCents },
+      update: { customers: d.customers, salesCents },
+    });
+    revalidatePath("/app/results");
+    return { ok: true, message: "Saved." };
+  } catch (e) {
+    return err(e);
+  }
+}
+
+export async function toggleLearning(id: string, active: boolean): Promise<Result> {
+  const { business } = await requireOwner();
+  await db.learning.updateMany({ where: { id, businessId: business.id }, data: { active, correctedByOwner: true } });
+  revalidatePath("/app/results");
+  return { ok: true };
+}
+
+export async function dismissAlert(id: string): Promise<Result> {
+  const { business } = await requireOwner();
+  await db.alert.updateMany({ where: { id, businessId: business.id }, data: { resolvedAt: new Date() } });
+  revalidatePath("/app");
+  return { ok: true };
+}
+
+/** Demo café only: move the café's clock forward and run the tick, so a day can pass on camera. */
+export async function advanceDemoClock(minutes: number): Promise<Result> {
+  try {
+    const { business } = await requireOwner();
+    if (!business.isDemo) return { ok: false, error: "The demo clock only works on the demo café." };
+    const step = Math.max(-60 * 24 * 60, Math.min(7 * 24 * 60, Math.round(minutes)));
+    const b = await db.business.update({ where: { id: business.id }, data: { clockOffsetMinutes: step === 0 ? 0 : business.clockOffsetMinutes + step } });
+    const { scheduleDuties } = await import("@/lib/runtime/duties");
+    const { drain } = await import("@/lib/jobs/runner");
+    await scheduleDuties(b);
+    const r = await drain({ maxMs: 25_000, workerId: "demo-clock" });
+    revalidatePath("/app", "layout");
+    return { ok: true, message: `${step === 0 ? "Clock reset" : "Moved forward"}; ran ${r.ran} jobs.` };
+  } catch (e) {
+    return err(e);
+  }
+}
+
+export async function switchBusiness(businessId: string): Promise<Result> {
+  const { requireUser } = await import("@/lib/auth");
+  const { chooseBusiness } = await import("@/lib/access");
+  const user = await requireUser();
+  const m = await db.member.findFirst({ where: { userId: user.id, businessId, active: true } });
+  if (!m) return { ok: false, error: "Not a member of that café." };
+  await chooseBusiness(businessId);
+  revalidatePath("/app", "layout");
+  return { ok: true };
+}

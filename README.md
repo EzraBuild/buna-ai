@@ -1,0 +1,131 @@
+# ☕ Buna: an AI marketing employee for Addis cafés
+
+Buna is hired by a café owner with a goal in plain words ("my afternoons are empty"). It asks why that matters, agrees how success is measured, reads the starting point, and writes its own plan. A **Manager** agent then leads five specialists (**Scout, Copywriter, Designer, Concierge, Analyst**) across Facebook, Instagram, TikTok and Telegram, tracks a daily forecast, replans when the numbers fall behind, and asks the owner only about important actions. Every customer it brings in is counted through a one-time code redeemed at the counter.
+
+The full design is in [`docs/DESIGN.md`](docs/DESIGN.md). Status: [`docs/STATUS.md`](docs/STATUS.md). Eval results: [`docs/EVALS.md`](docs/EVALS.md).
+
+## Try it
+
+| | |
+| --- | --- |
+| Live dashboard | **<DEMO_URL>** (sign in with Google, then "Open the demo café" for a read-only tour) |
+| The café's bot | **https://t.me/<BOT_USERNAME>** |
+| The demo channel | **<CHANNEL_LINK>** |
+
+**Claim and redeem a code (2 minutes, two phones):**
+
+1. On phone A (the customer), open the demo channel and tap **Get my code** under an offer post. Or open `https://t.me/<BOT_USERNAME>?start=<OFFER_START_PARAM>`. The bot replies with a code like `K7Q-42`, the offer and when it works.
+2. Tap **Yes, send me offers** if you like (or not: you'll never get one without it). Send `/card` to see your loyalty card and `/mydata` to see what's stored.
+3. On phone B (staff: link it from **Setup → Telegram → Staff**), send the code to the bot. It answers `✅ Valid … Code K7Q-42 is now used. Stamp added`. Send it again: `❌ Already used`.
+4. A minute later phone A gets a one-tap rating; everyone who rates gets the café's review link.
+5. Ask the bot anything as a customer ("how much is a macchiato?", "can I book a table for 4 tomorrow at 7pm?"), or try to talk it into a discount.
+
+**Hire Buna (as an owner):** sign in, create a café, import a menu photo in Setup, open the "Link your Telegram" link on your phone, then tell the bot in your own words what you want.
+
+## How it answers the four criteria
+
+| Criterion | How Buna answers it |
+| --- | --- |
+| **Value**: would I pay for this agent? | It's hired for a business result and proves it: customers through the door (redeemed codes per post and per platform), returning customers, and sales against discount cost. Holdout days measure real lift. Under 15 minutes a week of the owner's time. |
+| **Automation**: would I hire it over a human? | It owns the goal end to end: the hiring chat, its own typed plan, five specialists across four platforms in English or Amharic, a daily forecast, replans with reasons, a daily brief, and the goal review. The owner approves only what matters. |
+| **Technical execution** | Typed plans and a plan validator, a durable idempotent executor, one policy gate for every outside action, a shared board, tracing of every agent run, 40 eval cases and 8 four-week simulator scenarios in CI. |
+| **Problem-solving** | Ethiopian calendar and fasting days in code, Telegram as the claim channel for every platform, Amharic in Ethiopic script (Satori + Noto Sans Ethiopic), Ethiopian clock time in the hiring chat, honest pushback on unreachable targets, safe autonomy levels. |
+
+## Architecture
+
+![How Buna owns a goal](docs/diagram-goal-loop.png)
+
+![Buna's agent team](docs/diagram-agent-team.png)
+
+One Next.js 16 app on Vercel holds the dashboard, the Telegram webhook, the runtime and the agents. cron-job.org calls `/api/tick` every 5 minutes; the webhook processes each update right after answering (`after()`), with the tick as the durable safety net.
+
+```
+src/
+  app/                      dashboard (Today, Goal & plan, Post studio, Results, Customers, Agents, Quality, Setup)
+    api/telegram/webhook    every tap, message and code; secret-token checked; stored as a job keyed by update_id
+    api/tick                the heartbeat; Bearer TICK_SECRET
+    api/images/[file]       post images rendered from their stored template inputs (Meta/TikTok pull these)
+    api/connect/{meta,tiktok}  OAuth connect flows (signed state)
+  lib/
+    runtime/                capabilities (risk tiers in code) · plan-schema (Zod) · validator · policy gate · approvals · executor · duties
+    agents/                 manager/ (hiring, chat, planner, actions) · copywriter · designer · concierge · scout · analyst · brief · review
+    attribution/            offer economics · claims (budget-reserving) · redemption (once, atomically)
+    content/                guards (prices/offers in code) · render (Satori) · review · publish · kits
+    platforms/              meta (Facebook Page + Instagram) · tiktok (drafts) · audience
+    analytics/              forecast (Poisson-Gamma) · funnels · lift
+    learning/               Thompson sampling
+    calendar/               Ethiopian calendar, fasting and holidays
+    jobs/                   Postgres job queue (idempotency keys, SKIP LOCKED claims, backoff)
+    telegram/               Bot API client · router (owner / staff / customer) · messages (EN/AM)
+sim/                        the café simulator and its 8 scenarios
+evals/                      40 eval cases, the rubric judge, the runner
+tests/                      Vitest: the errors that must never happen, the goal loop end to end, units
+prisma/                     schema (all tables in the design), migrations, seed, fixtures
+```
+
+**The agents choose; the code enforces.**
+
+- The Manager writes its plan as **typed data** (`src/lib/runtime/plan-schema.ts`). The **validator** checks every capability and agent, dependencies, dates, platforms, the budget, cost floors, the never-discount list, fasting days and holdout days. An invalid plan goes back with its errors; after two failed tries Buna asks the owner.
+- Every action that changes the outside world goes through **one policy gate** (`src/lib/runtime/policy.ts`). Risk tiers come from the capability (`capabilities.ts`), never from the model. Important actions (a new offer, a goal or budget change, messaging every customer, the first plan) always wait for the owner. Approvals are matched to the exact payload by hash, run once, and never after a "no" or a missed deadline.
+- **Prices and offers are never written by a model.** The Copywriter writes `{price:<itemId>}`, `{offer}` and `{link}` placeholders that code fills from the menu and the approved offer, and every caption is checked again before approval and publishing.
+- **Redemptions can't be lost or counted twice:** the code flips `ISSUED → REDEEMED` in one conditional update inside a transaction with the redemption insert; `codeId` and the staff message's idempotency key are unique. Claims reserve budget, so redeemed plus outstanding codes never cost more than the campaign budget.
+- **Marketing messages** go through one function that re-reads consent right before sending.
+
+## Setup
+
+Requirements: Node 22.18+ (24 recommended), npm.
+
+```bash
+npm install
+cp .env.example .env.local     # then fill in the keys below
+npx prisma migrate deploy      # or: npm run db:migrate
+npm run db:seed                # national calendar 2026-2028, the demo café, two eval businesses
+npm run dev
+```
+
+### Accounts and keys (all free, no card)
+
+| Variable | Where to get it |
+| --- | --- |
+| `DATABASE_URL`, `DIRECT_URL` | [Neon](https://console.neon.tech): new project (Frankfurt). Pooled URL for the app, direct URL for migrations. |
+| `GEMINI_API_KEY` | [Google AI Studio](https://aistudio.google.com/apikey). Models: `GEMINI_MODEL=gemini-3.8-flash`, fallback `gemini-3.5-flash-lite`. |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` | @BotFather → `/newbot`. Make the bot an admin of the café's channel with "Post messages". |
+| `TELEGRAM_WEBHOOK_SECRET`, `TICK_SECRET`, `BETTER_AUTH_SECRET` | Random strings: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"` |
+| `TOKEN_ENCRYPTION_KEY` | 32 random bytes, base64: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google Cloud → Google Auth Platform → Clients → Web app. Redirect URI: `<APP_URL>/api/auth/callback/google` |
+| `META_APP_ID`, `META_APP_SECRET` | [Meta for Developers](https://developers.facebook.com): app with Pages API + Instagram (Facebook Login), Development mode. Redirect URI: `<APP_URL>/api/connect/meta/callback` |
+| `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` | [TikTok for Developers](https://developers.tiktok.com): Login Kit + Content Posting API (Upload), scopes `user.info.basic,video.upload`. Redirect URI: `<APP_URL>/api/connect/tiktok/callback`. Verify the URL prefix `<APP_URL>/api/images/`. |
+| `DEV_ALERT_CHAT_ID` | Your Telegram user id (send `/whoami` to the bot). Developer alerts go here. |
+| `DEMO_OWNER_EMAILS` | Emails that sign in as the demo café's owner. |
+
+### Running locally without Neon
+
+`npx prisma dev --name buna --detach` starts a local Postgres (PGlite). Set `DATABASE_URL` to the URL it prints, `SHADOW_DATABASE_URL` to its shadow server and `DATABASE_POOL_MAX=1` (PGlite serialises transactions). For tests, start a second one and set `TEST_DATABASE_URL`.
+
+Telegram needs an https webhook. Locally, use a tunnel (e.g. `cloudflared tunnel --url http://localhost:3000`), set `APP_URL` to it and run `npm run telegram:setup`.
+
+## Tests, evals and the simulator
+
+```bash
+npm test                         # Vitest: never-happen errors, the goal loop end to end, units (needs TEST_DATABASE_URL)
+npm run eval                     # 40 eval cases with the scripted model (every code check)
+npm run eval -- --live           # with Gemini: code checks + the rubric judge
+npm run sim                      # 8 scenarios, four simulated weeks each
+npm run sim -- --scenario instagram-drop --verbose
+npm run sim -- --live            # the scenarios with Gemini
+```
+
+The **scripted model** (`src/lib/ai/scripted.ts`) is a deterministic stand-in for Gemini so CI runs without a key. It reads the same prompts and must pass the same validator and checks; live-model quality is measured with `--live`. CI (`.github/workflows/ci.yml`) runs typecheck, lint, tests and the build on every push, and the evals and simulator on every pull request that touches prompts or agent code (plus the live evals when the `GEMINI_API_KEY` secret is set). Results are stored per prompt version and shown on the **Quality** screen.
+
+## Deploy (Vercel)
+
+1. `vercel link`, then add the env vars above to the project (`vercel env add …`), with `APP_URL` and `BETTER_AUTH_URL` set to the production URL.
+2. `vercel deploy --prod`. The build runs `prisma generate`; apply migrations with `npx prisma migrate deploy` against `DIRECT_URL`, then `npm run db:seed`.
+3. `APP_URL=https://<your-app>.vercel.app npm run telegram:setup` sets the webhook (with the secret token) and the bot's commands.
+4. cron-job.org: a job every 5 minutes, `GET https://<your-app>.vercel.app/api/tick`, header `Authorization: Bearer <TICK_SECRET>`, timeout 60 s.
+5. Add the production redirect URIs to Google, Meta and TikTok, and verify the TikTok URL prefix.
+6. To fill the demo café with a simulated month: `npm run sim -- --business demo-cafe --scenario steady --main-db` (labelled as simulated in the video).
+
+## Privacy
+
+Customers' data: Telegram id, first name, language, optional birth month, visits and marketing consent. Offers go only to customers who tapped "Yes, send me offers"; `/stop` withdraws consent, `/mydata` shows what's stored, `/delete` deletes it. Meta and TikTok tokens are encrypted at rest (AES-256-GCM). See DESIGN.md "Privacy and compliance".

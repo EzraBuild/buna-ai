@@ -1,0 +1,1216 @@
+// Buna data model. Grouped by the areas in docs/DESIGN.md ("Data model").
+// Every business-owned row carries businessId, and every query is scoped by it.
+// Money is stored as integer birr cents (birr x 100) so prices are exact.
+// Telegram ids are stored as strings (they can exceed 32-bit ints).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Sign-in (Better Auth core schema)
+// ---------------------------------------------------------------------------
+
+model User {
+  id            String    @id
+  name          String
+  email         String
+  emailVerified Boolean   @default(false)
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+  members       Member[]
+
+  @@unique([email])
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([token])
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+// ---------------------------------------------------------------------------
+// Business
+// ---------------------------------------------------------------------------
+
+enum Language {
+  en
+  am
+}
+
+enum MemberRole {
+  OWNER
+  STAFF
+  VIEWER // read-only dashboard access (e.g. a reviewer exploring the demo café)
+}
+
+enum Platform {
+  FACEBOOK
+  INSTAGRAM
+  TIKTOK
+  TELEGRAM
+}
+
+enum ConnectionStatus {
+  CONNECTED
+  EXPIRED
+  REVOKED
+  DISCONNECTED
+  KIT_ONLY // API unavailable: posts become ready-to-post kits
+}
+
+model Business {
+  id                   String    @id @default(cuid())
+  name                 String
+  slug                 String    @unique
+  city                 String    @default("Addis Ababa")
+  timezone             String    @default("Africa/Addis_Ababa")
+  language             Language  @default(en) // the owner's language for briefs and approvals
+  address              String?
+  latitude             Float     @default(9.0108)
+  longitude            Float     @default(38.7613)
+  hours                Json // { mon: { open: "07:00", close: "21:00" } | null, ... }
+  tableRules           Json // { tables, maxPartySize, bookingOpen, bookingClose, minNoticeMinutes }
+  brand                Json // { primary, secondary, accent, logoText }
+  reviewLink           String?
+  avgSpendCents        Int       @default(25000)
+  autonomyLevel        Int       @default(1) // 1 Assist, 2 Trusted, 3 Autopilot
+  approvedStreak       Int       @default(0) // posts approved without edits in a row
+  levelUpSuggestedAt   DateTime?
+  winbackEnabled       Boolean   @default(false)
+  birthdayEnabled      Boolean   @default(false)
+  loyaltyStampsGoal    Int       @default(10)
+  loyaltyReward        String    @default("a free macchiato")
+  holdoutPercent       Int       @default(10)
+  telegramChannelId    String?
+  telegramChannelTitle String?
+  privacyRegistered    Boolean   @default(false) // ECA data-controller registration (onboarding)
+  clockOffsetMinutes   Int       @default(0) // demo clock: business time = real time + offset
+  paused               Boolean   @default(false) // owner sent /pause: nothing is published or sent to customers
+  isDemo               Boolean   @default(false)
+  setupCompletedAt     DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  members          Member[]
+  platformAccounts PlatformAccount[]
+  menuItems        MenuItem[]
+  voiceExamples    VoiceExample[]
+  notes            Note[]
+  goals            Goal[]
+  plans            Plan[]
+  approvals        Approval[]
+  boardItems       BoardItem[]
+  learnings        Learning[]
+  campaigns        Campaign[]
+  posts            Post[]
+  offerLinks       OfferLink[]
+  codes            Code[]
+  redemptions      Redemption[]
+  customers        Customer[]
+  conversations    Conversation[]
+  bookings         Booking[]
+  events           Event[]
+  loyaltyCards     LoyaltyCard[]
+  feedback         Feedback[]
+  arms             Arm[]
+  competitors      Competitor[]
+  jobs             Job[]
+  agentRuns        AgentRun[]
+  actionLogs       ActionLog[]
+  alerts           Alert[]
+  dailyStats       DailyStat[]
+  calendarDays     CalendarDay[]
+
+  @@map("businesses")
+}
+
+model Member {
+  id             String     @id @default(cuid())
+  businessId     String
+  business       Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  role           MemberRole
+  name           String
+  userId         String? // dashboard sign-in (owners)
+  user           User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  telegramUserId String?
+  telegramName   String?
+  linkToken      String     @unique // deep link: t.me/<bot>?start=own_<token> or stf_<token>
+  linkedAt       DateTime?
+  active         Boolean    @default(true)
+  createdAt      DateTime   @default(now())
+
+  redemptions Redemption[]
+
+  @@unique([businessId, telegramUserId])
+  @@index([telegramUserId])
+  @@index([userId])
+  @@map("members")
+}
+
+model PlatformAccount {
+  id              String           @id @default(cuid())
+  businessId      String
+  business        Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  platform        Platform
+  status          ConnectionStatus @default(DISCONNECTED)
+  externalId      String? // Page id, IG user id, TikTok open_id, Telegram channel id
+  displayName     String?
+  accessTokenEnc  String? // AES-256-GCM, see src/lib/crypto.ts
+  refreshTokenEnc String?
+  tokenExpiresAt  DateTime?
+  scopes          String?
+  followers       Int?
+  lastError       String?
+  connectedAt     DateTime?
+  updatedAt       DateTime         @updatedAt
+
+  @@unique([businessId, platform])
+  @@map("platform_accounts")
+}
+
+model MenuItem {
+  id              String   @id @default(cuid())
+  businessId      String
+  business        Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name            String
+  nameAm          String?
+  category        String // coffee, tea, juice, pastry, breakfast, lunch, ...
+  description     String?
+  priceCents      Int
+  costFloorCents  Int // an offer may never sell this item below this price
+  fastingFriendly Boolean  @default(false) // no meat, no dairy
+  available       Boolean  @default(true) // false = sold out
+  pinned          Boolean  @default(false) // owner wants it featured
+  neverDiscount   Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([businessId])
+  @@map("menu_items")
+}
+
+enum VoiceSource {
+  PASTE
+  OWNER_EDIT
+  VOICE_NOTE
+  IMPORT
+}
+
+model VoiceExample {
+  id         String      @id @default(cuid())
+  businessId String
+  business   Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  text       String
+  language   Language    @default(en)
+  source     VoiceSource @default(PASTE)
+  createdAt  DateTime    @default(now())
+
+  @@index([businessId])
+  @@map("voice_examples")
+}
+
+enum NoteKind {
+  RULE // standing rule, e.g. "never discount injera"
+  NOTE // situational, e.g. "out of avocado juice", "closed Sunday"
+}
+
+model Note {
+  id         String    @id @default(cuid())
+  businessId String
+  business   Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  kind       NoteKind  @default(NOTE)
+  text       String
+  active     Boolean   @default(true)
+  handledAt  DateTime? // when the Manager took it into account
+  createdAt  DateTime  @default(now())
+
+  @@index([businessId])
+  @@map("notes")
+}
+
+// ---------------------------------------------------------------------------
+// Goals and plans
+// ---------------------------------------------------------------------------
+
+enum GoalStatus {
+  HIRING // job, why, measure, baseline in progress
+  PLANNING // waiting for an approved plan
+  ACTIVE
+  REVIEW // deadline passed, review written, waiting for the owner
+  DONE
+  ABANDONED
+}
+
+enum HiringStep {
+  JOB
+  WHY
+  MEASURE
+  BASELINE
+  DONE
+}
+
+model Goal {
+  id                 String     @id @default(cuid())
+  businessId         String
+  business           Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  status             GoalStatus @default(HIRING)
+  hiringStep         HiringStep @default(JOB)
+  jobText            String // the goal in the owner's own words
+  why                String?
+  limits             String? // what's off limits, in the owner's words
+  constraints        Json? // structured: { neverDiscountItemIds, closedDays, ... }
+  measureText        String? // "150 extra weekday-afternoon customers by Jan 31, counted by redeemed codes"
+  window             Json? // { days: [1..5], startHour: 14, endHour: 17 } which visits count
+  target             Int?
+  targetLow          Int?
+  targetHigh         Int?
+  deadline           DateTime?
+  startDate          DateTime?
+  budgetCents        Int?
+  baseline           Json? // { dailyCustomers, followers: {...}, recentPosts: [...], source }
+  baselineIsEstimate Boolean    @default(true)
+  feasibility        Json? // the check against the baseline, and the range Buna can commit to
+  agreedAt           DateTime?
+  offTrackStreak     Int        @default(0) // consecutive checkpoints under 20% likely
+  offersPaused       Boolean    @default(false)
+  lastForecast       Json? // { progress, probability, status, expectedAtDeadline, at }
+  review             Json? // the goal review: result, what worked, learnings
+  nextGoalProposal   String?
+  ownerRating        Int? // HEART happiness, 1 to 5
+  hiringTranscript   Json? // the hiring chat, for the record
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  plans       Plan[]
+  checkpoints Checkpoint[]
+  campaigns   Campaign[]
+
+  @@index([businessId, status])
+  @@map("goals")
+}
+
+enum PlanStatus {
+  DRAFT
+  INVALID // failed validation
+  PENDING_APPROVAL
+  ACTIVE
+  SUPERSEDED
+  REJECTED
+}
+
+model Plan {
+  id               String     @id @default(cuid())
+  businessId       String
+  business         Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  goalId           String
+  goal             Goal       @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  version          Int
+  status           PlanStatus @default(DRAFT)
+  hypothesis       String
+  workstreams      String[]
+  data             Json // the full typed plan (src/lib/runtime/plan-schema.ts)
+  reason           String? // why this version exists (first plan, replan trigger, owner note)
+  trigger          String? // FIRST | CHECKPOINT | OWNER_NOTE | INSIGHT | TASK_FAILED | OWNER_CHANGE
+  diff             Json? // human-readable changes from the previous version
+  validationErrors Json?
+  attempt          Int        @default(1)
+  agentRunId       String?
+  approvedAt       DateTime?
+  createdAt        DateTime   @default(now())
+
+  tasks       PlanTask[]
+  checkpoints Checkpoint[]
+
+  @@unique([goalId, version])
+  @@index([businessId, status])
+  @@map("plans")
+}
+
+enum TaskStatus {
+  PENDING // waiting for dependencies or its due time
+  QUEUED // a job exists
+  RUNNING
+  WAITING_APPROVAL
+  DONE
+  FAILED
+  CANCELLED
+}
+
+model PlanTask {
+  id         String     @id @default(cuid())
+  businessId String
+  planId     String
+  plan       Plan       @relation(fields: [planId], references: [id], onDelete: Cascade)
+  goalId     String
+  key        String // "t7", unique within the plan
+  agent      String
+  capability String
+  workstream String?
+  inputs     Json
+  dependsOn  String[]
+  due        DateTime
+  check      String?
+  status     TaskStatus @default(PENDING)
+  result     Json?
+  error      String?
+  attempts   Int        @default(0)
+  startedAt  DateTime?
+  finishedAt DateTime?
+  createdAt  DateTime   @default(now())
+
+  @@unique([planId, key])
+  @@index([businessId, status, due])
+  @@map("plan_tasks")
+}
+
+model Checkpoint {
+  id                  String    @id @default(cuid())
+  businessId          String
+  goalId              String
+  goal                Goal      @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  planId              String
+  plan                Plan      @relation(fields: [planId], references: [id], onDelete: Cascade)
+  date                DateTime
+  expectedRedemptions Int
+  actualRedemptions   Int?
+  probability         Float?
+  evaluatedAt         DateTime?
+
+  @@index([goalId, date])
+  @@map("checkpoints")
+}
+
+enum Tier {
+  ROUTINE
+  NOTABLE
+  IMPORTANT
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CHANGE_REQUESTED
+  EXPIRED
+}
+
+model Approval {
+  id                String         @id @default(cuid())
+  businessId        String
+  business          Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  goalId            String?
+  capability        String // what will run on approval
+  tier              Tier
+  status            ApprovalStatus @default(PENDING)
+  title             String
+  summary           String // the message the owner sees
+  why               String?
+  payload           Json // the exact action input; executed as-is on approval
+  costCents         Int?
+  expiresAt         DateTime // "If you don't answer by ..., I won't run it"
+  reminderSentAt    DateTime?
+  decidedAt         DateTime?
+  decidedBy         String? // Telegram user id or dashboard user id
+  changeNote        String?
+  actionKey         String? // idempotency key of the action this approval unlocks
+  planTaskId        String?
+  telegramMessageId String?
+  executedAt        DateTime?
+  executionResult   Json?
+  createdAt         DateTime       @default(now())
+
+  @@index([businessId, status])
+  @@map("approvals")
+}
+
+// ---------------------------------------------------------------------------
+// Collaboration and memory
+// ---------------------------------------------------------------------------
+
+enum BoardKind {
+  INSIGHT
+  HANDOFF
+  RETURN // work sent back, e.g. a caption too long for its template
+  TASK_FAILED
+}
+
+enum BoardStatus {
+  OPEN
+  ACTED // the Manager changed something because of it
+  DISMISSED
+}
+
+model BoardItem {
+  id           String      @id @default(cuid())
+  businessId   String
+  business     Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  goalId       String?
+  fromAgent    String
+  toAgent      String      @default("manager")
+  kind         BoardKind
+  title        String
+  body         String
+  data         Json?
+  fromCustomer Boolean     @default(false) // customer-derived: may change the plan, never an important action on its own
+  status       BoardStatus @default(OPEN)
+  resolution   String?
+  dedupeKey    String? // same insight isn't posted twice
+  createdAt    DateTime    @default(now())
+  resolvedAt   DateTime?
+
+  @@unique([businessId, dedupeKey])
+  @@index([businessId, status])
+  @@map("board_items")
+}
+
+model Learning {
+  id               String   @id @default(cuid())
+  businessId       String
+  business         Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  statement        String // "fasting-menu posts do best on Wednesday mornings"
+  evidence         Json
+  confidence       Float    @default(0.5)
+  active           Boolean  @default(true)
+  correctedByOwner Boolean  @default(false)
+  key              String? // stable key so the Analyst updates instead of duplicating
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([businessId, key])
+  @@map("learnings")
+}
+
+// ---------------------------------------------------------------------------
+// Content
+// ---------------------------------------------------------------------------
+
+enum CalendarKind {
+  FASTING // Orthodox fasting day or long fast
+  HOLIDAY
+  RAMADAN
+}
+
+model CalendarDay {
+  id         String       @id @default(cuid())
+  businessId String? // null = national calendar; set = the owner's correction or addition
+  business   Business?    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  date       DateTime     @db.Date
+  kind       CalendarKind
+  name       String
+  nameAm     String?
+  notes      String?
+
+  @@unique([businessId, date, kind, name])
+  @@index([date])
+  @@map("calendar_days")
+}
+
+enum OfferType {
+  DISCOUNT
+  TWO_FOR_ONE
+  FREE_ADDON
+}
+
+enum CampaignStatus {
+  DRAFT
+  PENDING_APPROVAL
+  ACTIVE
+  PAUSED
+  ENDED
+  REJECTED
+}
+
+model Campaign {
+  id             String         @id @default(cuid())
+  businessId     String
+  business       Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  goalId         String
+  goal           Goal           @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  planId         String?
+  shortCode      String         @unique // used in deep links: start=<platform>_<shortCode>
+  planKey        String? // the campaign key in the Manager's plan (c1, c2...)
+  name           String
+  workstream     String?
+  offerType      OfferType?
+  offer          Json? // { itemId, quantity, discountPercent, freeItemId, minItems } (validated in code)
+  offerText      String? // "2-for-1 macchiato", generated in code from the offer, never by the model
+  window         Json? // { days: [3,5], startHour: 15, endHour: 17 }
+  startsAt       DateTime
+  endsAt         DateTime
+  budgetCents    Int            @default(0)
+  unitCostCents  Int            @default(0) // discount cost per redemption, computed in code
+  maxRedemptions Int            @default(0)
+  codeWord       String? // TikTok code word staff can enter
+  status         CampaignStatus @default(DRAFT)
+  approvalId     String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  posts       Post[]
+  offerLinks  OfferLink[]
+  codes       Code[]
+  redemptions Redemption[]
+
+  @@index([businessId, status])
+  @@map("campaigns")
+}
+
+enum PostStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  PUBLISHING
+  PUBLISHED
+  FAILED
+  KIT // turned into a ready-to-post kit
+  SKIPPED
+  PAUSED // mentions an item that sold out or changed price
+}
+
+enum PostType {
+  NEW_ITEM
+  OFFER
+  FASTING
+  BEHIND_THE_SCENES
+  EVENT
+  HOLIDAY
+}
+
+enum TimeSlot {
+  MORNING
+  MIDDAY
+  AFTERNOON
+  EVENING
+}
+
+model Post {
+  id              String     @id @default(cuid())
+  businessId      String
+  business        Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  goalId          String?
+  campaignId      String?
+  campaign        Campaign?  @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  planTaskId      String?
+  groupId         String // one piece of content across platforms
+  platform        Platform
+  postType        PostType
+  timeSlot        TimeSlot
+  language        Language   @default(en)
+  caption         String
+  originalCaption String? // what the Copywriter wrote, before owner edits
+  menuItemIds     String[]
+  pricesShown     Json? // { itemId: priceCents } exactly as rendered, checked against the menu
+  image           Json? // template inputs: { template, size, headline, itemName, priceText, ... }
+  filmingBrief    Json? // TikTok: { hook, shots: [3], caption }
+  scheduledAt     DateTime
+  status          PostStatus @default(DRAFT)
+  approvalId      String?
+  edited          Boolean    @default(false)
+  externalId      String?
+  externalUrl     String?
+  publishAttempts Int        @default(0)
+  lastError       String?
+  promptVersion   String?
+  agentRunId      String?
+  observedAt      DateTime? // when the Analyst counted its results into the learning estimates
+  holdoutDay      Boolean    @default(false)
+  reactions       Int?
+  comments        Int?
+  approvedAt      DateTime?
+  publishedAt     DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  kits       PostKit[]
+  offerLinks OfferLink[]
+
+  @@index([businessId, status, scheduledAt])
+  @@index([groupId])
+  @@map("posts")
+}
+
+model PostKit {
+  id          String    @id @default(cuid())
+  businessId  String
+  postId      String
+  post        Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  reason      String
+  caption     String
+  imageUrl    String
+  deliveredAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@map("post_kits")
+}
+
+// ---------------------------------------------------------------------------
+// Attribution
+// ---------------------------------------------------------------------------
+
+model OfferLink {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  postId     String? // Telegram channel posts get one link per post
+  post       Post?    @relation(fields: [postId], references: [id], onDelete: SetNull)
+  platform   Platform
+  startParam String   @unique // <=64 chars, [A-Za-z0-9_-]
+  opens      Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  codes Code[]
+
+  @@map("offer_links")
+}
+
+enum CodeStatus {
+  ISSUED
+  REDEEMED
+  EXPIRED
+  VOID
+}
+
+model Code {
+  id          String     @id @default(cuid())
+  businessId  String
+  business    Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  campaignId  String
+  campaign    Campaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  customerId  String?
+  customer    Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  offerLinkId String?
+  offerLink   OfferLink? @relation(fields: [offerLinkId], references: [id], onDelete: SetNull)
+  platform    Platform
+  code        String // "K7Q-42", random, unique per business
+  status      CodeStatus @default(ISSUED)
+  issuedAt    DateTime   @default(now())
+  validFrom   DateTime // start of the offer window this code is for
+  expiresAt   DateTime // end of that window: codes expire when the offer ends
+  redeemedAt  DateTime?
+
+  redemption Redemption?
+
+  // One code per Telegram account per campaign.
+  @@unique([campaignId, customerId])
+  @@unique([businessId, code])
+  @@index([businessId, status])
+  @@map("codes")
+}
+
+model Redemption {
+  id             String   @id @default(cuid())
+  businessId     String
+  business       Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  campaignId     String
+  campaign       Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  codeId         String?  @unique // a code can be redeemed exactly once
+  code           Code?    @relation(fields: [codeId], references: [id], onDelete: SetNull)
+  customerId     String?
+  memberId       String
+  member         Member   @relation(fields: [memberId], references: [id])
+  platform       Platform
+  viaCodeWord    Boolean  @default(false)
+  billCents      Int?
+  costCents      Int // discount cost charged to the budget
+  idempotencyKey String   @unique // e.g. the staff message's update id
+  createdAt      DateTime @default(now())
+
+  stamp    Stamp?
+  feedback Feedback?
+
+  @@index([businessId, createdAt])
+  @@map("redemptions")
+}
+
+// ---------------------------------------------------------------------------
+// Customers
+// ---------------------------------------------------------------------------
+
+model Customer {
+  id               String    @id @default(cuid())
+  businessId       String
+  business         Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  telegramUserId   String
+  firstName        String?
+  language         Language  @default(en)
+  birthMonth       Int?
+  marketingConsent Boolean   @default(false)
+  consentAt        DateTime?
+  holdout          Boolean   @default(false) // random 10%: no win-back offers (lift measurement)
+  visits           Int       @default(0)
+  firstSeenAt      DateTime  @default(now())
+  lastVisitAt      DateTime?
+  lastWinbackAt    DateTime?
+  lastBirthdayYear Int?
+  botBlocked       Boolean   @default(false)
+  isTest           Boolean   @default(false) // simulator customers
+  createdAt        DateTime  @default(now())
+
+  codes         Code[]
+  conversations Conversation[]
+  bookings      Booking[]
+  rsvps         Rsvp[]
+  loyaltyCard   LoyaltyCard?
+  feedback      Feedback[]
+
+  @@unique([businessId, telegramUserId])
+  @@map("customers")
+}
+
+// Which business a Telegram user is talking to through the shared bot, and in which role.
+model ChatContext {
+  telegramUserId String   @id
+  businessId     String
+  mode           String   @default("customer") // customer | owner | staff
+  flow           Json? // in-progress flow, e.g. booking slots or awaiting a rating comment
+  updatedAt      DateTime @updatedAt
+
+  @@map("chat_contexts")
+}
+
+enum ConversationStatus {
+  OPEN
+  HANDED_OFF // waiting for the owner
+  CLOSED
+}
+
+model Conversation {
+  id            String             @id @default(cuid())
+  businessId    String
+  business      Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customerId    String?
+  customer      Customer?          @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  kind          String             @default("customer") // customer | owner
+  status        ConversationStatus @default(OPEN)
+  handoffReason String?
+  lastMessageAt DateTime           @default(now())
+  createdAt     DateTime           @default(now())
+
+  messages Message[]
+
+  @@index([businessId, status])
+  @@map("conversations")
+}
+
+model Message {
+  id                String       @id @default(cuid())
+  businessId        String
+  conversationId    String
+  conversation      Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role              String // customer | bot | owner
+  text              String
+  telegramMessageId String?
+  data              Json?
+  createdAt         DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+enum BookingStatus {
+  REQUESTED
+  CONFIRMED
+  DECLINED
+  CANCELLED
+}
+
+model Booking {
+  id         String        @id @default(cuid())
+  businessId String
+  business   Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customerId String
+  customer   Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  name       String
+  startsAt   DateTime
+  partySize  Int
+  notes      String?
+  status     BookingStatus @default(REQUESTED)
+  approvalId String?
+  createdAt  DateTime      @default(now())
+
+  @@index([businessId, startsAt])
+  @@map("bookings")
+}
+
+model Event {
+  id          String   @id @default(cuid())
+  businessId  String
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  goalId      String?
+  title       String
+  description String?
+  startsAt    DateTime
+  capacity    Int
+  shortCode   String   @unique // RSVP deep link: start=ev_<shortCode>
+  status      String   @default("OPEN") // OPEN | FULL | DONE | CANCELLED
+  createdAt   DateTime @default(now())
+
+  rsvps Rsvp[]
+
+  @@map("events")
+}
+
+model Rsvp {
+  id         String        @id @default(cuid())
+  businessId String
+  eventId    String
+  event      Event         @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  customerId String
+  customer   Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  partySize  Int
+  status     BookingStatus @default(REQUESTED)
+  createdAt  DateTime      @default(now())
+
+  @@unique([eventId, customerId])
+  @@map("rsvps")
+}
+
+// ---------------------------------------------------------------------------
+// Retention
+// ---------------------------------------------------------------------------
+
+model LoyaltyCard {
+  id              String   @id @default(cuid())
+  businessId      String
+  business        Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customerId      String   @unique
+  customer        Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  number          String // "L-4821", shown in the bot; staff send it to add a stamp
+  stamps          Int      @default(0) // stamps toward the next reward
+  rewardsEarned   Int      @default(0)
+  rewardsRedeemed Int      @default(0)
+  updatedAt       DateTime @updatedAt
+
+  stampRows Stamp[]
+
+  @@unique([businessId, number])
+  @@map("loyalty_cards")
+}
+
+model Stamp {
+  id             String      @id @default(cuid())
+  businessId     String
+  cardId         String
+  card           LoyaltyCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  redemptionId   String?     @unique // each stamp links to the redemption it came from
+  redemption     Redemption? @relation(fields: [redemptionId], references: [id], onDelete: SetNull)
+  memberId       String
+  idempotencyKey String      @unique
+  createdAt      DateTime    @default(now())
+
+  @@map("stamps")
+}
+
+model Feedback {
+  id             String     @id @default(cuid())
+  businessId     String
+  business       Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customerId     String?
+  customer       Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  redemptionId   String     @unique
+  redemption     Redemption @relation(fields: [redemptionId], references: [id], onDelete: Cascade)
+  rating         Int
+  comment        String?
+  reviewLinkSent Boolean    @default(false)
+  ownerNotified  Boolean    @default(false)
+  createdAt      DateTime   @default(now())
+
+  @@map("feedback")
+}
+
+// ---------------------------------------------------------------------------
+// Learning and research
+// ---------------------------------------------------------------------------
+
+enum ArmDimension {
+  PLATFORM
+  TIME_SLOT
+  POST_TYPE
+  OFFER_TYPE
+}
+
+// Gamma-Poisson estimate of redemptions per post for one option (Thompson sampling).
+model Arm {
+  id         String       @id @default(cuid())
+  businessId String
+  business   Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  dimension  ArmDimension
+  option     String
+  shape      Float        @default(2) // prior + total redemptions
+  rate       Float        @default(1) // prior + total posts
+  pulls      Int          @default(0)
+  rewards    Int          @default(0)
+  updatedAt  DateTime     @updatedAt
+
+  @@unique([businessId, dimension, option])
+  @@map("arms")
+}
+
+model Competitor {
+  id             String   @id @default(cuid())
+  businessId     String
+  business       Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name           String
+  telegramHandle String // public channel, read via t.me/s/<handle>
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  notes CompetitorNote[]
+
+  @@map("competitors")
+}
+
+model CompetitorNote {
+  id           String     @id @default(cuid())
+  businessId   String
+  competitorId String
+  competitor   Competitor @relation(fields: [competitorId], references: [id], onDelete: Cascade)
+  weekOf       DateTime   @db.Date
+  summary      String
+  offers       Json
+  createdAt    DateTime   @default(now())
+
+  @@unique([competitorId, weekOf])
+  @@map("competitor_notes")
+}
+
+// Owner's rough daily numbers: the baseline, and holdout days for lift.
+model DailyStat {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  date       DateTime @db.Date
+  customers  Int?
+  salesCents Int?
+  holdoutDay Boolean  @default(false) // no offer posts this day
+  createdAt  DateTime @default(now())
+
+  @@unique([businessId, date])
+  @@map("daily_stats")
+}
+
+// ---------------------------------------------------------------------------
+// Operations
+// ---------------------------------------------------------------------------
+
+enum JobStatus {
+  PENDING
+  RUNNING
+  DONE
+  FAILED // retries exhausted, sent to the board
+  CANCELLED
+}
+
+model Job {
+  id             String    @id @default(cuid())
+  businessId     String?
+  business       Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  type           String
+  payload        Json
+  idempotencyKey String    @unique // the same work is never queued twice
+  status         JobStatus @default(PENDING)
+  runAt          DateTime  @default(now())
+  attempts       Int       @default(0)
+  maxAttempts    Int       @default(4)
+  lockedAt       DateTime?
+  lockedBy       String?
+  lastError      String?
+  result         Json?
+  planTaskId     String?
+  createdAt      DateTime  @default(now())
+  finishedAt     DateTime?
+
+  @@index([status, runAt])
+  @@index([businessId, status])
+  @@map("jobs")
+}
+
+model AgentRun {
+  id            String    @id @default(cuid())
+  businessId    String?
+  business      Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  goalId        String?
+  planId        String?
+  planVersion   Int?
+  agent         String
+  purpose       String
+  promptVersion String
+  model         String
+  input         Json
+  output        Json?
+  status        String    @default("RUNNING") // RUNNING | OK | ERROR
+  error         String?
+  inputTokens   Int?
+  outputTokens  Int?
+  durationMs    Int?
+  createdAt     DateTime  @default(now())
+
+  steps AgentStep[]
+
+  @@index([businessId, createdAt])
+  @@map("agent_runs")
+}
+
+model AgentStep {
+  id        String   @id @default(cuid())
+  runId     String
+  run       AgentRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  idx       Int
+  kind      String // prompt | model_call | tool_call | validation | policy | output | error
+  name      String
+  data      Json
+  createdAt DateTime @default(now())
+
+  @@index([runId, idx])
+  @@map("agent_steps")
+}
+
+// Every decision of the policy gate: executed, queued for the owner, or refused.
+model ActionLog {
+  id             String   @id @default(cuid())
+  businessId     String
+  business       Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  capability     String
+  tier           Tier
+  decision       String // EXECUTED | QUEUED_FOR_APPROVAL | REFUSED | FAILED
+  reason         String
+  actor          String // agent or "owner"
+  input          Json
+  output         Json?
+  approvalId     String?
+  idempotencyKey String?  @unique
+  createdAt      DateTime @default(now())
+
+  @@index([businessId, createdAt])
+  @@map("action_logs")
+}
+
+model Alert {
+  id         String    @id @default(cuid())
+  businessId String?
+  business   Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  severity   String // info | warning | critical
+  kind       String
+  message    String
+  data       Json?
+  dedupeKey  String?   @unique
+  sentAt     DateTime?
+  resolvedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@map("alerts")
+}
+
+model EvalRun {
+  id             String   @id @default(cuid())
+  suite          String
+  model          String
+  promptVersions Json
+  summary        Json // per agent: passed, failed, rubric average
+  cases          Json
+  passed         Boolean
+  gitSha         String?
+  createdAt      DateTime @default(now())
+
+  @@map("eval_runs")
+}
+
+model SimRun {
+  id         String   @id @default(cuid())
+  scenario   String
+  businessId String?
+  passed     Boolean
+  checks     Json
+  timeline   Json
+  summary    Json
+  createdAt  DateTime @default(now())
+
+  @@map("sim_runs")
+}
+
+// A menu photo or pasted text read by Gemini. The owner checks every item before it's saved.
+model MenuImport {
+  id         String    @id @default(cuid())
+  businessId String
+  source     String // photo | text | voice
+  status     String    @default("PENDING") // PENDING | READY | SAVED | FAILED
+  items      Json? // [{ name, nameAm, category, priceBirr, fastingFriendly, unclear: [field] }]
+  error      String?
+  createdAt  DateTime  @default(now())
+  savedAt    DateTime?
+
+  @@index([businessId, createdAt])
+  @@map("menu_imports")
+}
+
+// Telegram sandbox (local development and demos without a bot token): what the bot would have
+// sent and received, so the dashboard can show the chats. Never used when a real token is set.
+model SandboxMessage {
+  id        String   @id @default(cuid())
+  chatId    String
+  direction String // out (bot -> chat) | in (chat -> bot)
+  messageId Int
+  fromName  String?
+  text      String
+  keyboard  Json?
+  photoUrl  String?
+  photoData String? // base64 PNG when the bot uploaded an image
+  createdAt DateTime @default(now())
+
+  @@index([chatId, createdAt])
+  @@map("sandbox_messages")
+}
