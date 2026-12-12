@@ -1,3 +1,4 @@
+import { safeFetch } from "@/lib/http";
 import { requireEnv } from "@/lib/env";
 
 /**
@@ -45,9 +46,9 @@ class HttpTransport implements TelegramTransport {
         form.append(k, typeof v === "object" ? JSON.stringify(v) : String(v));
       }
       form.append(file.field, new Blob([new Uint8Array(file.data)], { type: file.mime }), file.filename);
-      res = await fetch(url, { method: "POST", body: form, signal: AbortSignal.timeout(20_000) });
+      res = await safeFetch(url, { method: "POST", body: form, timeoutMs: 20_000 });
     } else {
-      res = await fetch(url, {
+      res = await safeFetch(url, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(params),
@@ -231,7 +232,7 @@ export async function downloadFile(fileId: string): Promise<{ data: Uint8Array; 
   const file = await transport.call<{ file_path?: string }>("getFile", { file_id: fileId });
   if (!file.file_path) throw new Error("Telegram returned no file path.");
   const token = requireEnv("TELEGRAM_BOT_TOKEN", "Telegram");
-  const res = await fetch(`https://api.telegram.org/file/bot${token}/${file.file_path}`, { signal: AbortSignal.timeout(20_000) });
+  const res = await safeFetch(`https://api.telegram.org/file/bot${token}/${file.file_path}`, { timeoutMs: 20_000 });
   if (!res.ok) throw new Error(`Telegram file download failed: HTTP ${res.status}`);
   return { data: new Uint8Array(await res.arrayBuffer()), path: file.file_path };
 }
