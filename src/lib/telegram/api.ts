@@ -241,6 +241,15 @@ export async function sendPhoto(
   );
 }
 
+/** A file (the /mydata export). Through the outbox inside a job, like every send. */
+export async function sendDocument(chatId: string | number, file: { data: Uint8Array; filename: string; mime: string }, caption = ""): Promise<SentMessage> {
+  const { createHash } = await import("node:crypto");
+  const digest = createHash("sha256").update(file.data).digest("hex").slice(0, 16);
+  return viaOutbox("sendDocument", chatId, `${file.filename}|${digest}|${caption}`, () =>
+    transport.call<SentMessage>("sendDocument", { chat_id: chatId, caption: caption.slice(0, CAPTION_LIMIT) || undefined }, { field: "document", data: file.data, filename: file.filename, mime: file.mime }),
+  );
+}
+
 export async function editKeyboard(chatId: string | number, messageId: number | string, keyboard?: InlineKeyboard): Promise<void> {
   await transport
     .call("editMessageReplyMarkup", { chat_id: chatId, message_id: Number(messageId), reply_markup: keyboard ?? { inline_keyboard: [] } })
