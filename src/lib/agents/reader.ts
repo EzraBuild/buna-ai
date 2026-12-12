@@ -42,6 +42,7 @@ export async function readMenu(input: { businessId: string; image?: FilePart; te
     files: input.image ? [input.image] : undefined,
     schema: menuSchema,
     temperature: 0.1,
+    cache: true,
     inputs: { hasImage: Boolean(input.image), textLength: input.text?.length ?? 0 },
   });
   // Code-side checks on top of the model's own flags.
@@ -85,6 +86,7 @@ export async function transcribeVoice(input: { businessId: string; audio: FilePa
     files: [input.audio],
     schema: voiceSchema,
     temperature: 0,
+    cache: true,
   });
   return output;
 }

@@ -56,6 +56,7 @@ export async function writeReview(business: Business, goal: Goal): Promise<Recor
     prompt: ["TASK: goal_review", contextBlock({ language: business.language, goal: goal.measureText ?? goal.jobText, why: goal.why, facts, learnings: learnings.map((l) => l.statement) })].join("\n\n"),
     schema: reviewSchema,
     temperature: 0.4,
+    cache: true,
   });
   const top = facts.platforms.filter((p) => p.redemptions > 0).slice(0, 2).map((p) => (p.platform === "TIKTOK" ? "TikTok" : p.platform.charAt(0) + p.platform.slice(1).toLowerCase()));
   const lines = [

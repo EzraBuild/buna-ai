@@ -169,6 +169,7 @@ model Business {
   jobs             Job[]
   outbox           OutboxMessage[]
   agentRuns        AgentRun[]
+  llmUsage         LlmUsage[]
   actionLogs       ActionLog[]
   alerts           Alert[]
   dailyStats       DailyStat[]
@@ -1267,4 +1268,44 @@ model RateLimitBucket {
   @@id([key, windowStart])
   @@index([windowStart])
   @@map("rate_limits")
+}
+
+// Model tokens per café per day (Addis day on the café's clock): the daily budget and its breaker.
+model LlmUsage {
+  businessId   String
+  business     Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  day          String // YYYY-MM-DD in Addis Ababa
+  inputTokens  Int      @default(0)
+  outputTokens Int      @default(0)
+  calls        Int      @default(0)
+  updatedAt    DateTime @updatedAt
+
+  @@id([businessId, day])
+  @@map("llm_usage")
+}
+
+// Validated model outputs keyed by a hash of model, prompt version, prompt and inputs.
+model LlmCache {
+  key       String   @id
+  runId     String
+  model     String
+  output    Json
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([expiresAt])
+  @@index([runId])
+  @@map("llm_cache")
+}
+
+// Circuit breakers for outside services (the model provider, Meta, TikTok, Telegram). Stored in
+// Postgres so every server instance sees the same state.
+model CircuitBreaker {
+  name      String    @id
+  failures  Int       @default(0)
+  openUntil DateTime?
+  lastError String?
+  updatedAt DateTime  @updatedAt
+
+  @@map("circuit_breakers")
 }

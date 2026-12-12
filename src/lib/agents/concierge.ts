@@ -2,7 +2,7 @@ import { toCents } from "@/lib/money";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import type { Business, Conversation, Customer } from "@/generated/prisma/client";
-import { runAgent } from "@/lib/ai/run";
+import { rejectCachedOutput, runAgent } from "@/lib/ai/run";
 import { gate } from "@/lib/runtime/policy";
 import { checkCaption } from "@/lib/content/guards";
 import { evaluateOffer, offerSpecSchema, windowLabel } from "@/lib/attribution/offers";
@@ -152,6 +152,7 @@ export async function concierge(business: Business, customer: Customer, conversa
     ].join("\n\n"),
     schema: replySchema,
     temperature: 0.2,
+    cache: true,
     inputs: { customerId: customer.id, text: text.slice(0, 500) },
   });
 
@@ -214,6 +215,7 @@ async function say(business: Business, customer: Customer, conversation: Convers
     const check = checkAnswer(reply, { menuPricesCents: menu.map((m) => m.priceCents), offers: campaigns, times: allowedTimes(business, campaigns, extraTimes) });
     await db.agentStep.create({ data: { runId, idx: 300, kind: "validation", name: check.ok ? "answer_checks_passed" : "answer_checks_failed", data: { problems: check.problems } } });
     if (!check.ok) {
+      await rejectCachedOutput(runId);
       // Better an unnecessary handoff than one wrong answer.
       await gate({ business, capability: "handoff", actor: "concierge", input: { conversationId: conversation.id, reason: "I wasn't sure of my answer" }, idempotencyKey: `handoff:check:${runId}`, origin: "customer" });
       return { handedOff: true, problems: check.problems };

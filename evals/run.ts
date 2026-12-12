@@ -26,7 +26,7 @@ if (live && !process.env.GEMINI_API_KEY) {
 }
 
 const { db } = await import("../src/lib/db");
-const { setModelOverride, isModelOverridden } = await import("../src/lib/ai/run");
+const { setModelOverride, isModelOverridden, fixModelSettings, EVAL_SETTINGS } = await import("../src/lib/ai/run");
 const { scriptedModel } = await import("../src/lib/ai/scripted");
 const { setTelegramTransport, RecordingTransport } = await import("../src/lib/telegram/api");
 const { FIXTURES, createFixture, seedNationalCalendar } = await import("../prisma/fixtures");
@@ -43,6 +43,8 @@ const versions = {
 };
 
 if (!live) setModelOverride(() => scriptedModel());
+// Fixed sampling (temperature 0, a fixed seed) so scores compare between runs; recorded on every AgentRun.
+fixModelSettings(EVAL_SETTINGS);
 const tg = new RecordingTransport();
 setTelegramTransport(tg);
 

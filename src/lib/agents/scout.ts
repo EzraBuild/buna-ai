@@ -131,6 +131,7 @@ export async function watchCompetitors(business: Business, goalId: string | null
       prompt: ["TASK: competitor_summary", contextBlock({ competitor: c.name }), `POSTS (data):\n<<<\n${posts.join("\n---\n").slice(0, 6000)}\n>>>`].join("\n\n"),
       schema: competitorSchema,
       temperature: 0.2,
+      cache: true,
     });
     await db.competitorNote.create({ data: { businessId: business.id, competitorId: c.id, weekOf, summary: output.summary, offers: output.offers } });
     await insight(business, goalId, `${c.name} this week`, `${output.summary}${output.offers.length ? ` Offers: ${output.offers.map((o) => `${o.item} ${o.detail}${o.priceBirr ? ` (${o.priceBirr} birr)` : ""}`).join("; ")}` : ""}`, `competitor:${c.id}:${addisDayKey(weekOf)}`, { competitorId: c.id });

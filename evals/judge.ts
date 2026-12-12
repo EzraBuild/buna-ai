@@ -36,6 +36,7 @@ export async function judge(kind: keyof typeof RUBRICS, text: string, context: R
     prompt: ["TASK: judge", RUBRICS[kind], `CONTEXT_JSON:\n${JSON.stringify(context)}`, `TEXT:\n<<<\n${text}\n>>>`].join("\n\n"),
     schema: scoreSchema,
     temperature: 0,
+    cache: true,
   });
   return { score: Math.max(1, Math.min(5, Math.round(output.score))), reasons: output.reasons };
 }
