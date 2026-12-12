@@ -1,5 +1,5 @@
 import { tenantDb } from "@/lib/tenant";
-import { Badge, LiveDot } from "@/components/base";
+import { Badge } from "@/components/base";
 import { addisParts, clockLabel, shortDate } from "@/lib/time";
 
 const RUN_TEXT: Record<string, string> = {
@@ -73,31 +73,29 @@ export async function ActivityFeed({ businessId, limit = 14 }: { businessId: str
     .slice(0, limit);
 
   if (entries.length === 0) {
-    return <p className="px-4 py-6 font-mono text-[12px] text-dim">&gt; Waiting for the first task. Agents report here as they work.</p>;
+    return <p className="px-5 py-6 text-[13px] text-muted-foreground">Nothing yet. Each agent reports here as it works.</p>;
   }
   const days = entries.map((e) => shortDate(e.at));
   return (
-    <ol className="divide-y divide-line">
+    <ol className="py-1">
       {entries.map((e, i) => {
         const day = days[i];
         const showDay = i > 0 && day !== days[i - 1];
         return (
           <li key={i} className="text-[13px]">
-            {showDay && <div className="label-mono border-b border-line bg-raised/40 px-4 py-1">{day}</div>}
-            <div className="grid grid-cols-[3.25rem_5.5rem_1fr] items-baseline gap-2 px-4 py-2 max-sm:grid-cols-[3.25rem_1fr]">
-            <span className="font-mono text-[11px] text-dim" title={e.at.toISOString()}>
-              {time(e.at)}
-            </span>
-            <span className="max-sm:hidden">
-              <Badge tone={e.who === "owner" ? "brand" : "neutral"} mono>
-                {e.who}
-              </Badge>
-            </span>
-            <span className="min-w-0 text-muted-foreground">
-              <span className="text-foreground sm:hidden">{e.who} </span>
-              {e.text}
-              {e.tone !== "neutral" && <span className={`ml-2 font-mono text-[10px] uppercase tracking-wider ${e.tone === "good" ? "text-good" : e.tone === "warn" ? "text-warn" : e.tone === "bad" ? "text-bad" : "text-info"}`}>{e.status}</span>}
-            </span>
+            {showDay && <div className="px-5 pb-1 pt-3 text-xs font-medium text-muted-foreground">{day}</div>}
+            <div className="flex items-baseline gap-3 px-5 py-2.5">
+              <span className="w-12 shrink-0 text-xs tabular-nums text-muted-foreground" title={e.at.toISOString()}>
+                {time(e.at)}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="font-medium capitalize text-foreground">{e.who}</span> <span className="text-muted-foreground">{e.text}</span>
+                {e.tone !== "neutral" && (
+                  <Badge tone={e.tone === "good" ? "good" : e.tone === "warn" ? "warn" : e.tone === "bad" ? "bad" : "info"} className="ml-2 h-5 align-middle">
+                    {e.status}
+                  </Badge>
+                )}
+              </span>
             </div>
           </li>
         );
@@ -106,13 +104,10 @@ export async function ActivityFeed({ businessId, limit = 14 }: { businessId: str
   );
 }
 
-export function FeedHeader({ label = "Live activity" }: { label?: string }) {
+export function FeedHeader({ label = "What Buna did" }: { label?: string }) {
   return (
-    <div className="flex h-10 items-center justify-between border-b border-line px-4">
-      <span className="label-mono">{label}</span>
-      <span className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-good">
-        <LiveDot /> listening
-      </span>
+    <div className="border-b border-line px-5 py-4">
+      <h2 className="text-[15px] font-semibold tracking-tight">{label}</h2>
     </div>
   );
 }

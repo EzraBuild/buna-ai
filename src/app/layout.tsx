@@ -16,15 +16,15 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#050505" },
-    { media: "(prefers-color-scheme: light)", color: "#fafaf9" },
+    { media: "(prefers-color-scheme: dark)", color: "#0c0c0d" },
+    { media: "(prefers-color-scheme: light)", color: "#f5f5f2" },
   ],
   width: "device-width",
   initialScale: 1,
 };
 
-/** Applies the saved theme before first paint, so there is no flash. Dark is the default. */
-const themeScript = `try{var t=localStorage.getItem("buna-theme");document.documentElement.classList.add(t==="light"?"light":"dark")}catch(e){document.documentElement.classList.add("dark")}`;
+/** Applies the saved theme before first paint, so there is no flash. Light is the default. */
+const themeScript = `try{var t=localStorage.getItem("buna-theme");document.documentElement.classList.add(t==="dark"?"dark":"light")}catch(e){document.documentElement.classList.add("light")}`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   const e = env();

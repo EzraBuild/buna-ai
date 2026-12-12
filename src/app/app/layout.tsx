@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { requireAccess, listMemberships } from "@/lib/access";
 import { businessNow, shortDate, clockLabel, addisParts } from "@/lib/time";
-import { Badge, LiveDot } from "@/components/base";
+import { Badge } from "@/components/base";
 import { Logo } from "@/components/brand";
 import { ThemeToggle } from "@/components/theme";
 import { aiMode } from "@/lib/ai/run";
@@ -58,19 +58,17 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         Skip to content
       </a>
       <aside className="sticky top-0 hidden h-screen w-14 shrink-0 flex-col border-r border-line md:flex lg:w-56">
-        <div className="flex h-12 items-center gap-2 border-b border-line px-3 max-lg:justify-center">
+        <div className="flex h-14 items-center gap-2 px-3 max-lg:justify-center">
           <Logo href="/app" compact />
           <span className="truncate text-[13px] font-medium max-lg:hidden">{business.name}</span>
         </div>
         <Sidebar sandbox={sandbox} hiring={hiring} waiting={approvals.length} />
         {modes.length > 0 && (
-          <div className="hidden space-y-1 border-t border-line px-3 py-3 lg:block">
-            <div className="label-mono mb-1">Running in</div>
+          <div className="hidden flex-wrap gap-1.5 border-t border-line px-3 py-3 lg:flex">
             {modes.map((m) => (
-              <div key={m.text} className="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
-                <span className={m.tone === "warn" ? "text-warn" : m.tone === "bad" ? "text-bad" : m.tone === "info" ? "text-info" : "text-dim"}>■</span>
+              <Badge key={m.text} tone={m.tone === "neutral" ? "neutral" : m.tone}>
                 {m.text}
-              </div>
+              </Badge>
             ))}
           </div>
         )}
@@ -80,7 +78,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-12 items-center gap-3 border-b border-line bg-background/90 px-3 backdrop-blur sm:px-4 lg:px-6">
+        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-background/85 px-3 backdrop-blur sm:px-4 lg:px-6">
           <div className="flex min-w-0 items-center gap-2 md:hidden">
             <Logo href="/app" compact />
             <span className="truncate text-[13px] font-medium">{business.name}</span>
@@ -91,14 +89,12 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
             {!canEdit && <Badge tone="warn">Read-only</Badge>}
             {business.clockOffsetMinutes !== 0 && (
-              <Badge tone="info" mono className="max-xl:hidden">
-                Demo · {shortDate(now)} {clockLabel(p.hour, p.minute)}
+              <Badge tone="info" className="max-xl:hidden">
+                Demo clock · {shortDate(now)} {clockLabel(p.hour, p.minute)}
               </Badge>
             )}
-            <span className="flex items-center gap-1.5 px-1 font-mono text-[11px] uppercase tracking-wider text-muted-foreground" title={lastJob?.finishedAt ? `Last background job finished ${lastJob.finishedAt.toISOString()}` : "The scheduler hasn't run yet"}>
-              <LiveDot tone={fresh ? "good" : "warn"} />
-              <span>{fresh ? "Live" : "Idle"}</span>
-              <span className="text-dim normal-case tracking-normal max-sm:hidden">· tick {ago(lastJob?.finishedAt)}</span>
+            <span className={`px-1 text-[13px] max-sm:hidden ${fresh ? "text-muted-foreground" : "text-warn"}`} title={lastJob?.finishedAt ? `Last background job finished ${lastJob.finishedAt.toISOString()}` : "The scheduler hasn't run yet"}>
+              {lastJob?.finishedAt ? `Buna worked ${ago(lastJob.finishedAt)}` : "Waiting for the scheduler"}
             </span>
             <ThemeToggle />
             <span className="md:hidden">
@@ -106,7 +102,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             </span>
           </div>
         </header>
-        <main id="main" className="min-w-0 flex-1 animate-fade px-3 pb-28 pt-5 sm:px-4 md:pb-10 lg:px-6 2xl:px-8">
+        <main id="main" className="min-w-0 flex-1 animate-fade px-3 pb-28 pt-6 sm:px-5 md:pb-12 lg:px-8">
           {children}
         </main>
       </div>

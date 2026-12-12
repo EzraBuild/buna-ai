@@ -62,6 +62,9 @@
   --color-warn: var(--warn);
   --color-bad: var(--bad);
   --color-info: var(--info);
+  --color-series: var(--series);
+  --color-series-muted: var(--series-muted);
+  --color-grid: var(--grid);
 
   /* Old brand names, kept as aliases while screens move over */
   --color-espresso: var(--foreground);
@@ -72,12 +75,12 @@
   --color-cherry: var(--crema);
   --color-cherry-dark: var(--crema);
 
-  --radius-sm: 0px;
-  --radius-md: 2px;
-  --radius-lg: 2px;
-  --radius-xl: 3px;
-  --radius-2xl: 4px;
-  --radius-3xl: 6px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 18px;
+  --radius-3xl: 24px;
 
   --animate-rise: rise 0.3s ease-out both;
   --animate-fade: fade 0.2s ease-out both;
@@ -114,99 +117,108 @@
   }
 }
 
-/* Dark (default) */
+/* Light (default): a warm off-white page, white cards with a soft edge, one coffee-orange accent. */
 :root,
-.dark {
-  color-scheme: dark;
-  --radius: 0.125rem;
-  --background: #050505;
-  --foreground: #fafafa;
-  --card: #0a0a0a;
-  --raised: #111111;
-  --card-foreground: #fafafa;
-  --popover: #0c0c0c;
-  --popover-foreground: #fafafa;
-  --primary: #fafafa;
-  --primary-foreground: #050505;
-  --secondary: #141414;
-  --secondary-foreground: #fafafa;
-  --muted: #111111;
-  --muted-foreground: #a1a1a1;
-  --dim: rgb(250 250 250 / 0.5);
-  --faint: rgb(250 250 250 / 0.06);
-  --accent: #161616;
-  --accent-foreground: #fafafa;
-  --destructive: #f87171;
-  --border: rgb(255 255 255 / 0.09);
-  --border-strong: rgb(255 255 255 / 0.18);
-  --input: rgb(255 255 255 / 0.14);
-  --ring: #e3a35a;
-  --crema: #e3a35a;
-  --crema-foreground: #140b03;
-  --good: #4ade80;
-  --warn: #facc15;
-  --bad: #f87171;
-  --info: #7dd3fc;
-  --chart-1: #fafafa;
-  --chart-2: #a1a1a1;
-  --chart-3: #6b6b6b;
-  --chart-4: #3a3a3a;
-  --chart-5: #e3a35a;
-  --sidebar: #050505;
-  --sidebar-foreground: #fafafa;
-  --sidebar-primary: #fafafa;
-  --sidebar-primary-foreground: #050505;
-  --sidebar-accent: #141414;
-  --sidebar-accent-foreground: #fafafa;
-  --sidebar-border: rgb(255 255 255 / 0.09);
-  --sidebar-ring: #e3a35a;
-  --selection: rgb(227 163 90 / 0.3);
-}
-
 .light {
   color-scheme: light;
-  --background: #fafaf9;
-  --foreground: #0a0a0a;
+  --radius: 0.75rem;
+  --background: #f5f5f2;
+  --foreground: #17171a;
   --card: #ffffff;
-  --raised: #f4f4f2;
-  --card-foreground: #0a0a0a;
+  --raised: #fafaf8;
+  --card-foreground: #17171a;
   --popover: #ffffff;
-  --popover-foreground: #0a0a0a;
-  --primary: #0a0a0a;
-  --primary-foreground: #fafafa;
-  --secondary: #f1f1ef;
-  --secondary-foreground: #0a0a0a;
-  --muted: #f1f1ef;
-  --muted-foreground: #5c5c5c;
-  --dim: rgb(10 10 10 / 0.58);
-  --faint: rgb(10 10 10 / 0.04);
-  --accent: #efefec;
-  --accent-foreground: #0a0a0a;
+  --popover-foreground: #17171a;
+  --primary: #17171a;
+  --primary-foreground: #ffffff;
+  --secondary: #efefea;
+  --secondary-foreground: #17171a;
+  --muted: #f0f0ec;
+  --muted-foreground: #66666c;
+  --dim: rgb(23 23 26 / 0.5);
+  --faint: rgb(23 23 26 / 0.045);
+  --accent: #f0f0ec;
+  --accent-foreground: #17171a;
   --destructive: #b91c1c;
-  --border: rgb(0 0 0 / 0.09);
-  --border-strong: rgb(0 0 0 / 0.18);
-  --input: rgb(0 0 0 / 0.16);
-  --ring: #9a5a1c;
-  --crema: #9a5a1c;
-  --crema-foreground: #fffaf3;
+  --border: rgb(23 23 26 / 0.08);
+  --border-strong: rgb(23 23 26 / 0.15);
+  --input: rgb(23 23 26 / 0.15);
+  --ring: #c4501a;
+  --crema: #c4501a;
+  --crema-foreground: #ffffff;
   --good: #15803d;
-  --warn: #a16207;
+  --warn: #b45309;
   --bad: #b91c1c;
-  --info: #0369a1;
-  --chart-1: #0a0a0a;
-  --chart-2: #5c5c5c;
-  --chart-3: #9a9a9a;
-  --chart-4: #d4d4d4;
-  --chart-5: #9a5a1c;
-  --sidebar: #fafaf9;
-  --sidebar-foreground: #0a0a0a;
-  --sidebar-primary: #0a0a0a;
-  --sidebar-primary-foreground: #fafafa;
-  --sidebar-accent: #efefec;
-  --sidebar-accent-foreground: #0a0a0a;
-  --sidebar-border: rgb(0 0 0 / 0.09);
-  --sidebar-ring: #9a5a1c;
-  --selection: rgb(154 90 28 / 0.2);
+  --info: #1d4ed8;
+  /* Charts (docs/DESIGN_SYSTEM.md "Charts"): one accent series, a muted gray for context and forecast. */
+  --series: #f47230;
+  --series-muted: #b4b4b4;
+  --grid: #ececea;
+  --chart-1: #f47230;
+  --chart-2: #257de0;
+  --chart-3: #00b894;
+  --chart-4: #b4b4b4;
+  --chart-5: #c4501a;
+  --sidebar: #f5f5f2;
+  --sidebar-foreground: #17171a;
+  --sidebar-primary: #17171a;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #ebebe6;
+  --sidebar-accent-foreground: #17171a;
+  --sidebar-border: rgb(23 23 26 / 0.08);
+  --sidebar-ring: #c4501a;
+  --selection: rgb(244 114 48 / 0.22);
+  --shadow-card: 0 1px 2px rgb(23 23 26 / 0.04), 0 2px 8px rgb(23 23 26 / 0.03);
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #0c0c0d;
+  --foreground: #ededee;
+  --card: #151517;
+  --raised: #1b1b1e;
+  --card-foreground: #ededee;
+  --popover: #1b1b1e;
+  --popover-foreground: #ededee;
+  --primary: #ededee;
+  --primary-foreground: #0c0c0d;
+  --secondary: #1f1f22;
+  --secondary-foreground: #ededee;
+  --muted: #1b1b1e;
+  --muted-foreground: #a0a0a6;
+  --dim: rgb(237 237 238 / 0.5);
+  --faint: rgb(237 237 238 / 0.05);
+  --accent: #222225;
+  --accent-foreground: #ededee;
+  --destructive: #f87171;
+  --border: rgb(255 255 255 / 0.08);
+  --border-strong: rgb(255 255 255 / 0.15);
+  --input: rgb(255 255 255 / 0.15);
+  --ring: #f08a4b;
+  --crema: #f08a4b;
+  --crema-foreground: #1a0d04;
+  --good: #4ade80;
+  --warn: #fbbf24;
+  --bad: #f87171;
+  --info: #7cb4f5;
+  --series: #e76624;
+  --series-muted: #5c5c60;
+  --grid: #26262a;
+  --chart-1: #e76624;
+  --chart-2: #338ced;
+  --chart-3: #00a888;
+  --chart-4: #5c5c60;
+  --chart-5: #f08a4b;
+  --sidebar: #0c0c0d;
+  --sidebar-foreground: #ededee;
+  --sidebar-primary: #ededee;
+  --sidebar-primary-foreground: #0c0c0d;
+  --sidebar-accent: #1f1f22;
+  --sidebar-accent-foreground: #ededee;
+  --sidebar-border: rgb(255 255 255 / 0.08);
+  --sidebar-ring: #f08a4b;
+  --selection: rgb(231 102 36 / 0.3);
+  --shadow-card: none;
 }
 
 @layer base {
@@ -223,8 +235,8 @@
   h2,
   h3 {
     @apply font-heading;
-    font-weight: 500;
-    letter-spacing: -0.025em;
+    font-weight: 600;
+    letter-spacing: -0.02em;
   }
   /* Amharic: same size and weight as Geist, a little more line height. */
   :lang(am),
@@ -257,25 +269,23 @@
 }
 
 @layer components {
-  /* Small uppercase mono label: "HOW IT WORKS", "01 / 05". */
+  /* A quiet label above a value or a section: sentence case, the muted ink. */
   .label-mono {
-    font-family: var(--font-mono);
-    font-size: 11px;
-    line-height: 16px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--dim);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    line-height: 18px;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--muted-foreground);
   }
-  /* A faint isometric-free square grid for brand panels. */
-  .grid-lines {
-    background-image:
-      linear-gradient(to right, var(--border) 1px, transparent 1px),
-      linear-gradient(to bottom, var(--border) 1px, transparent 1px);
-    background-size: 48px 48px;
-  }
-  /* Diagonal hatch, used inside KPI cards and empty states (AtlasOps). */
+  /* Decorative backgrounds were retired in the clean redesign: kept as no-ops so nothing breaks. */
+  .grid-lines,
   .hatch {
-    background-image: repeating-linear-gradient(135deg, var(--faint) 0 1px, transparent 1px 7px);
+    background-image: none;
+  }
+  .shadow-card {
+    box-shadow: var(--shadow-card);
   }
   /* Scroll containers without a visible scrollbar (tab rails). */
   .no-scrollbar {
