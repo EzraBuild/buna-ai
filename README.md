@@ -2,7 +2,7 @@
 
 Buna is hired by a café owner with a goal in plain words ("my afternoons are empty"). It asks why that matters, agrees how success is measured, reads the starting point, and writes its own plan. A **Manager** agent then leads five specialists (**Scout, Copywriter, Designer, Concierge, Analyst**) across Facebook, Instagram, TikTok and Telegram, tracks a daily forecast, replans when the numbers fall behind, and asks the owner only about important actions. Every customer it brings in is counted through a one-time code redeemed at the counter.
 
-The full design is in [`docs/DESIGN.md`](docs/DESIGN.md), the visual design system in [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md), and screenshots of every screen in [`docs/screenshots/after/`](docs/screenshots/after/). Status: [`docs/STATUS.md`](docs/STATUS.md). Eval results: [`docs/EVALS.md`](docs/EVALS.md).
+The full design is in [`docs/DESIGN.md`](docs/DESIGN.md), the visual design system in [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md), and screenshots of every screen in [`docs/screenshots/after/`](docs/screenshots/after/). How it stays correct under retries, races and failures (idempotency, money, security, LLM safety, outside APIs, observability, privacy, and the tests that prove each): [`docs/ENGINEERING.md`](docs/ENGINEERING.md). Status: [`docs/STATUS.md`](docs/STATUS.md). Eval results: [`docs/EVALS.md`](docs/EVALS.md).
 
 ## Try it
 
@@ -108,6 +108,7 @@ Telegram needs an https webhook. Locally, use a tunnel (e.g. `cloudflared tunnel
 
 ```bash
 npm test                         # Vitest: never-happen errors, the goal loop end to end, units (needs TEST_DATABASE_URL)
+npm run test:integration         # concurrency and idempotency on a real Postgres (embedded locally, a service in CI)
 npm run eval                     # 40 eval cases with the scripted model (every code check)
 npm run eval -- --live           # with Gemini: code checks + the rubric judge
 npm run sim                      # 8 scenarios, four simulated weeks each
