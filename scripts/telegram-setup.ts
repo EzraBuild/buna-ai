@@ -1,5 +1,7 @@
 /**
- * Points the bot's webhook at this deployment and sets the command menus.
+ * Points the bot's webhook at a deployment and sets the command menu, by hand. In production you
+ * don't need it: the tick registers the webhook itself (src/lib/telegram/setup.ts), with the
+ * secret that stays on the server.
  *   APP_URL=https://your-app.vercel.app npm run telegram:setup
  */
 import { config } from "dotenv";
@@ -29,6 +31,7 @@ async function call(method: string, params: Record<string, unknown>) {
   return body.result;
 }
 
+const { ALLOWED_UPDATES, BOT_COMMANDS } = await import("../src/lib/telegram/setup");
 const me = (await call("getMe", {})) as { username: string };
 console.log(`Bot: @${me.username}`);
 if (process.env.TELEGRAM_BOT_USERNAME && process.env.TELEGRAM_BOT_USERNAME.replace(/^@/, "") !== me.username) {
@@ -38,21 +41,14 @@ if (process.env.TELEGRAM_BOT_USERNAME && process.env.TELEGRAM_BOT_USERNAME.repla
 await call("setWebhook", {
   url: `${appUrl}/api/telegram/webhook`,
   secret_token: secret,
-  allowed_updates: ["message", "callback_query", "my_chat_member"],
+  allowed_updates: ALLOWED_UPDATES,
   max_connections: 40,
 });
 console.log(`Webhook: ${appUrl}/api/telegram/webhook`);
 
 await call("setMyCommands", {
   scope: { type: "all_private_chats" },
-  commands: [
-    { command: "card", description: "Your loyalty card" },
-    { command: "mydata", description: "See what the café keeps about you" },
-    { command: "stop", description: "Stop receiving offers" },
-    { command: "delete", description: "Delete your data" },
-    { command: "lang", description: "English / አማርኛ" },
-    { command: "help", description: "What I can do" },
-  ],
+  commands: BOT_COMMANDS,
 });
 console.log("Commands set.");
 console.log(await call("getWebhookInfo", {}));
