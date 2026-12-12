@@ -51,12 +51,13 @@ export function Sidebar({ sandbox, hiring, waiting }: { sandbox: boolean; hiring
                     title={it.label}
                     className={cn(
                       "relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[14px] transition-colors max-lg:justify-center",
-                      active ? "bg-card font-medium text-foreground shadow-card" : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                      active ? "bg-card font-medium text-foreground ring-1 ring-line" : "text-muted-foreground hover:bg-accent hover:text-foreground",
                     )}
                   >
+                    {active && <span className="absolute inset-y-0 left-0 w-0.5 bg-crema" aria-hidden />}
                     <it.icon className="size-4 shrink-0" aria-hidden />
                     <span className="truncate max-lg:sr-only">{it.label}</span>
-                    {it.href === "/app" && waiting > 0 && <span className="ml-auto rounded-full bg-crema px-1.5 text-[11px] font-semibold leading-5 text-crema-foreground max-lg:hidden">{waiting}</span>}
+                    {it.href === "/app" && waiting > 0 && <span className="ml-auto bg-crema px-1.5 font-mono text-[11px] font-semibold leading-5 text-crema-foreground max-lg:hidden">{waiting}</span>}
                     {dot && <span className="absolute right-1 top-1 size-1.5 rounded-full bg-crema lg:hidden" aria-label="needs you" />}
                     {it.href === "/app/hire" && hiring && <span className="ml-auto size-1.5 rounded-full bg-crema max-lg:hidden" aria-label="needs you" />}
                   </Link>

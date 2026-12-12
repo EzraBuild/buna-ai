@@ -26,16 +26,16 @@ export default async function Customers() {
   const avg = feedback.length ? feedback.reduce((s, f) => s + f.rating, 0) / feedback.length : null;
   const handedOff = conversations.filter((c) => c.status === "HANDED_OFF");
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <PageHeader eyebrow={`Customers · ${customerCount}`} title="Customers" subtitle="Everyone here started the café's bot. Offers go only to those who said yes." />
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
         <Stat label="Customers" value={customerCount} />
         <Stat label="Opted in to offers" value={optedIn} hint={customerCount ? `${Math.round((optedIn / customerCount) * 100)}%` : undefined} />
         <Stat label="Returning (2+ visits)" value={returning} />
         <Stat label="Average rating" value={avg ? avg.toFixed(1) : "-"} hint={`${feedback.length} ratings`} />
       </div>
 
-      <div className="grid items-start gap-4 xl:grid-cols-2">
+      <div className="grid items-start gap-5 xl:grid-cols-2">
       <Card label="Concierge inbox" title={`${handedOff.length} waiting for you`}>
         {conversations.length === 0 ? (
           <Empty title="No conversations yet">The Concierge answers questions about the menu, hours and location, takes bookings, and hands over to you when it isn&apos;t sure.</Empty>
@@ -127,7 +127,7 @@ export default async function Customers() {
         </div>
       </Card>
 
-      <div className="grid items-start gap-4 xl:grid-cols-3">
+      <div className="grid items-start gap-5 xl:grid-cols-3">
         <Card label="Events" title="Events and RSVPs">
           {events.length === 0 ? (
             <p className="text-sm text-muted-foreground">No events. Buna proposes them in the plan, and each one waits for your OK.</p>

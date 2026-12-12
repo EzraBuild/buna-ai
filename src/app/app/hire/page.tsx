@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { requireAccess } from "@/lib/access";
-import { Badge, ButtonLink, Empty, PageHeader } from "@/components/base";
+import { Badge, ButtonLink, Corners, Empty, PageHeader } from "@/components/base";
 import { offerWindowSchema, windowLabel } from "@/lib/attribution/offers";
 import { planApprovalSummary } from "@/lib/runtime/plan-text";
 import { shortDate } from "@/lib/time";
@@ -40,7 +40,8 @@ function Contract({ goal, current, ownerName, cafe, editable, planLine }: { goal
   const agreed = Boolean(goal?.agreedAt);
   const filled = rows.filter((r) => r.value).length;
   return (
-    <section className="relative min-w-0 overflow-hidden rounded-2xl border border-line bg-card shadow-card xl:sticky xl:top-20" aria-label="Goal contract">
+    <section className="relative min-w-0 border border-line bg-card xl:sticky xl:top-20" aria-label="Goal contract">
+      <Corners />
       <div className="flex h-12 items-center justify-between border-b border-line px-5">
         <span className="text-[15px] font-semibold tracking-tight">Goal contract</span>
         <Badge tone={signed ? "good" : agreed ? "brand" : "neutral"}>{signed ? `Signed${goal?.agreedAt ? ` · ${shortDate(goal.agreedAt)}` : ""}` : agreed ? "Measure agreed" : `Draft · ${filled} of ${rows.length}`}</Badge>
@@ -60,7 +61,7 @@ function Contract({ goal, current, ownerName, cafe, editable, planLine }: { goal
           </div>
         ))}
       </dl>
-      <div className="grid grid-cols-2 gap-4 px-5 py-4">
+      <div className="grid grid-cols-2 gap-5 px-5 py-4">
         <div>
           <div className={cn("h-7 text-[15px] font-medium", agreed ? "text-foreground" : "text-muted-foreground")}>{agreed ? ownerName : ""}</div>
           <div className="border-t border-line pt-1.5 text-xs text-muted-foreground">Owner · {agreed && goal?.agreedAt ? `agreed ${shortDate(goal.agreedAt)}` : "not agreed yet"}</div>
@@ -125,7 +126,7 @@ export default async function HirePage() {
   const editable = canEdit && (goal?.status === "HIRING" || goal?.status === "PLANNING");
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {state.kind === "active" ? (
         <PageHeader
           eyebrow="The brief · signed"
@@ -141,7 +142,7 @@ export default async function HirePage() {
         <PageHeader eyebrow={`Hiring · step ${stepNo} of 5`} title="Hire Buna" subtitle="A five-minute brief, like the first conversation with a new hire. Buna asks, you answer, and the contract on the right fills in." />
       )}
       <Stepper current={current} />
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,440px)] 2xl:grid-cols-[minmax(0,1fr)_minmax(0,520px)]">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,440px)] 2xl:grid-cols-[minmax(0,1fr)_minmax(0,520px)]">
         <HireChat entries={entries} state={state} canEdit={canEdit} ownerFirstName={ownerFirstName} />
         <div className="space-y-3">
           <Contract goal={goal} current={current} ownerName={user.name} cafe={business.name} editable={editable} planLine={planLine} />

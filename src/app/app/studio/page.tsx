@@ -101,7 +101,7 @@ export default async function Studio() {
   const upcoming = all.filter((g) => g.some((p) => ["PENDING_APPROVAL", "APPROVED", "DRAFT", "PAUSED"].includes(p.status) && p.scheduledAt.getTime() >= now - 3_600_000));
   const done = all.filter((g) => !upcoming.includes(g)).reverse();
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <PageHeader eyebrow={`Post studio · ${upcoming.length} upcoming`} title="Post studio" subtitle="Each platform's version side by side, as it will look there. Prices and offers are filled in by code from the menu." />
       {upcoming.length === 0 && done.length === 0 && (
         <Empty title="No posts yet" icon={<ImageIcon className="size-5" aria-hidden />}>
@@ -109,13 +109,13 @@ export default async function Studio() {
         </Empty>
       )}
       {upcoming.length > 0 && <h2 className="label-mono">Upcoming · {upcoming.length}</h2>}
-      <div className="grid items-start gap-4 xl:grid-cols-2">
+      <div className="grid items-start gap-5 xl:grid-cols-2">
       {upcoming.map((g) => (
         <Group key={g[0].groupId} posts={g} canEdit={canEdit} names={names} />
       ))}
       </div>
       {done.length > 0 && <h2 className="label-mono pt-2">Recent · {done.length > 20 ? "latest 20" : done.length}</h2>}
-      <div className="grid items-start gap-4 xl:grid-cols-2">
+      <div className="grid items-start gap-5 xl:grid-cols-2">
       {done.slice(0, 20).map((g) => (
         <Group key={g[0].groupId} posts={g} canEdit={canEdit} names={names} />
       ))}

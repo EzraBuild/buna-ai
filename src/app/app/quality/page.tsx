@@ -20,16 +20,16 @@ export default async function Quality() {
   const latest = evals[0];
   const latestSummary = (latest?.summary ?? {}) as Summary;
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <PageHeader eyebrow="Quality · evals and simulator" title="Quality" subtitle="Each agent has its own test set; a change that lowers a score doesn't ship. Live signals come from your edits and the Concierge's handoffs." />
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-5 xl:grid-cols-4">
         <Stat label="Posts approved" value={approved} />
         <Stat label="Edit or skip rate" value={editRate === null ? "-" : `${Math.round(editRate * 100)}%`} hint="rising = the Copywriter is drifting" tone={editRate !== null && editRate > 0.3 ? "warn" : undefined} />
         <Stat label="Concierge handoffs" value={handoffs} hint={conversations ? `${Math.round((handoffs / conversations) * 100)}% of conversations` : undefined} />
         <Stat label="Autonomy level" value={business.autonomyLevel} hint={`${business.approvedStreak} approved in a row`} />
       </div>
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Card label="Latest eval run" title={latest ? `${latest.suite} · ${latest.model}` : "No eval runs stored yet"} action={latest && <Badge tone={latest.passed ? "good" : "bad"}>{latest.passed ? "passed" : "failed"}</Badge>}>
           {!latest ? (
             <Empty title="Run the eval suite">

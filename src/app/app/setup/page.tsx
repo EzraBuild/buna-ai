@@ -125,11 +125,11 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
       </Card>
 
       <Card title="Menu" action={<span id="menu" />}>
-        <div className="space-y-4">
+        <div className="space-y-5">
           {pendingImport && (
             <ImportReview key={pendingImport.id} importId={pendingImport.id} items={(pendingImport.items ?? []) as unknown as MenuItemDraft[]} disabled={!canEdit} />
           )}
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-5 sm:grid-cols-2">
             <div>
               <div className="mb-1 text-sm font-medium">Photograph your menu</div>
               <MenuPhotoForm disabled={!canEdit} />
@@ -176,7 +176,7 @@ export default async function SetupPage({ searchParams }: { searchParams: Promis
       </Card>
 
       <Card title="Platforms" action={<span id="platforms" />}>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-5 sm:grid-cols-2">
           {(["FACEBOOK", "INSTAGRAM", "TIKTOK"] as const).map((p) => {
             const a = acct(p);
             const name = p === "TIKTOK" ? "TikTok" : p.charAt(0) + p.slice(1).toLowerCase();
