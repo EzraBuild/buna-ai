@@ -16,6 +16,9 @@ import { addisDate } from "@/lib/time";
 import { hasDb, makeCafe, resetDb, tgRecorder } from "./helpers";
 import type { Business } from "@/generated/prisma/client";
 
+/** A fixed Monday 3 pm in Addis: inside the test offer's 7 am–10 pm window whatever the real time. */
+const weekdayAfternoon = () => Math.round((addisDate(2027, 1, 4, 15).getTime() - Date.now()) / 60_000);
+
 async function goalFor(b: Business, budgetBirr = 4000) {
   return db.goal.create({
     data: { businessId: b.id, jobText: "More afternoon customers", status: "ACTIVE", hiringStep: "DONE", target: 100, budgetCents: budgetBirr * 100, deadline: addisDate(2027, 3, 1), window: { days: [1, 2, 3, 4, 5], startHour: 14, endHour: 17 }, agreedAt: addisDate(2027, 1, 1) },
@@ -132,7 +135,7 @@ describe.skipIf(!hasDb)("3. Never a redemption lost or counted twice", () => {
   });
 
   it("counts a code once even when staff send it twice at the same moment", async () => {
-    const b = await makeCafe();
+    const b = await makeCafe({ clockOffsetMinutes: weekdayAfternoon() });
     const g = await goalFor(b);
     const { link } = await activeCampaign(b, g.id);
     const cust = await upsertCustomer(b, customerUser(1));
@@ -149,7 +152,7 @@ describe.skipIf(!hasDb)("3. Never a redemption lost or counted twice", () => {
   });
 
   it("answers a retried delivery of the same staff message the same way, without counting again", async () => {
-    const b = await makeCafe();
+    const b = await makeCafe({ clockOffsetMinutes: weekdayAfternoon() });
     const g = await goalFor(b);
     const { link } = await activeCampaign(b, g.id);
     const cust = await upsertCustomer(b, customerUser(2));
@@ -164,7 +167,7 @@ describe.skipIf(!hasDb)("3. Never a redemption lost or counted twice", () => {
   });
 
   it("refuses expired codes, unknown codes and anyone who isn't staff", async () => {
-    const b = await makeCafe();
+    const b = await makeCafe({ clockOffsetMinutes: weekdayAfternoon() });
     const g = await goalFor(b);
     const { link } = await activeCampaign(b, g.id);
     const cust = await upsertCustomer(b, customerUser(3));
@@ -180,7 +183,7 @@ describe.skipIf(!hasDb)("3. Never a redemption lost or counted twice", () => {
   });
 
   it("issues one code per Telegram account per campaign, and never more codes than the budget covers", async () => {
-    const b = await makeCafe();
+    const b = await makeCafe({ clockOffsetMinutes: weekdayAfternoon() });
     const g = await goalFor(b);
     const { link } = await activeCampaign(b, g.id, { budgetCents: 5 * 6000 });
     const c1 = await upsertCustomer(b, customerUser(10));
