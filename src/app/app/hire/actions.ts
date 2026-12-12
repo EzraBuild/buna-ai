@@ -2,9 +2,11 @@
 
 import { idSchema } from "@/lib/validate";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 import { requireOwner } from "@/lib/access";
 import { tenantDb } from "@/lib/tenant";
+import { db } from "@/lib/db";
 import { agreeMeasure, continueHiring, resolveTarget, rewindHiring, startGoal, type HiringOut } from "@/lib/agents/manager/hiring";
 import { decideApproval } from "@/lib/runtime/approvals";
 import { enqueue } from "@/lib/jobs/queue";
@@ -121,7 +123,11 @@ export async function hireRestart(): Promise<HireResult> {
   }
 }
 
-/** Once the brief is agreed, write the plan right away (instead of waiting for the next tick). */
+/**
+ * Once the brief is agreed, write the plan right away: queued now and written just after the
+ * response, so the owner's answer comes back at once and the page shows "writing the plan" until
+ * it's ready (the page polls while a plan job is running).
+ */
 async function maybeWritePlan(businessId: string) {
   const tdb = tenantDb(businessId);
   const goal = await tdb.goal.findFirst({ where: { businessId, status: "PLANNING" }, orderBy: { createdAt: "desc" } });
@@ -132,8 +138,8 @@ async function maybeWritePlan(businessId: string) {
   if (job.status === "DONE") {
     // An earlier plan was withdrawn (the owner went back): write a new one.
     const again = await enqueue({ type: "manager.plan", key: `plan:${goal.id}:${Date.now()}`, businessId, payload: { businessId, goalId: goal.id, trigger: "FIRST" } });
-    await runJobNow(again.job.id, "hire");
-  } else await runJobNow(job.id, "hire");
+    after(() => runJobNow(again.job.id, "hire"));
+  } else after(() => runJobNow(job.id, "hire"));
 }
 
 export async function hireWritePlan(): Promise<HireResult> {
@@ -155,7 +161,10 @@ export async function hireApprovePlan(approvalId: string): Promise<HireResult> {
     if (!a || a.businessId !== business.id) return { ok: false, error: "That plan isn't waiting any more." };
     const r = await decideApproval(approvalId, "approve", { userId: user.id });
     if (!r.ok) return { ok: false, error: r.message };
-    await drain({ maxMs: 30_000, workerId: "hire" });
+    // Activate the plan now (one quick job), and let the first tasks start just after the response.
+    const exec = await db.job.findUnique({ where: { idempotencyKey: `approval-exec:${approvalId}` } });
+    if (exec) await runJobNow(exec.id, "hire", { followUps: false });
+    after(() => drain({ maxMs: 50_000, workerId: "hire" }).then(() => undefined));
     revalidatePath("/app", "layout");
     return { ok: true };
   } catch (e) {
@@ -176,7 +185,7 @@ export async function hireChangePlan(approvalId: string, note: string): Promise<
     const plan = await tdb.plan.findFirst({ where: { goalId: a.goalId, status: "PENDING_APPROVAL" } });
     if (plan) await tdb.plan.update({ where: { id: plan.id }, data: { status: "REJECTED" } });
     const { job } = await enqueue({ type: "manager.plan", key: `plan:${a.goalId}:change:${Date.now()}`, businessId: business.id, payload: { businessId: business.id, goalId: a.goalId, trigger: "FIRST" } });
-    await runJobNow(job.id, "hire");
+    after(() => runJobNow(job.id, "hire"));
     revalidatePath("/app", "layout");
     return { ok: true };
   } catch (e) {

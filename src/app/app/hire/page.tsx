@@ -1,3 +1,4 @@
+import { db } from "@/lib/db";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { requireAccess } from "@/lib/access";
@@ -116,7 +117,9 @@ export default async function HirePage() {
     const plan = await tdb.plan.findFirst({ where: { goalId: goal.id, status: "PENDING_APPROVAL" }, orderBy: { version: "desc" } });
     const approval = plan ? await tdb.approval.findFirst({ where: { businessId: business.id, status: "PENDING", payload: { path: ["planId"], equals: plan.id } } }) : null;
     const summary = plan ? await planApprovalSummary(plan.id) : null;
-    state = { kind: "planning", approvalId: approval?.id ?? null, planSummary: summary ? summary.summary.trim() : null };
+    // A plan job queued or running: the page shows "writing the plan" and polls until it's there.
+    const working = (await db.job.count({ where: { businessId: business.id, type: { in: ["manager.plan", "approval.execute"] }, status: { in: ["PENDING", "RUNNING"] } } })) > 0;
+    state = { kind: "planning", approvalId: approval?.id ?? null, planSummary: summary ? summary.summary.trim() : null, working };
     planLine = plan ? `v${plan.version} written · waiting for your OK` : null;
   } else if (goal?.status === "ACTIVE") {
     current = "DONE";

@@ -3,7 +3,7 @@ import { hit, LIMITS } from "@/lib/rate-limit";
 import { db } from "@/lib/db";
 import type { Business, Customer } from "@/generated/prisma/client";
 import type { TgCallback, TgMessage } from "@/lib/telegram/types";
-import { answerCallback, editKeyboard, sendDocument, sendMessage } from "@/lib/telegram/api";
+import { answerCallback, editKeyboard, sendDocument, sendMessage, sendTyping } from "@/lib/telegram/api";
 import { t } from "@/lib/telegram/messages";
 import { upsertCustomer, claimOffer, type ClaimResult } from "@/lib/attribution/claim";
 import { getOrCreateCard } from "@/lib/retention/loyalty";
@@ -199,6 +199,8 @@ export async function handleCustomerMessage(business: Business, msg: TgMessage, 
     await sendMessage(chat, lang === "am" ? "ብዙ መልዕክቶች ደርሰውናል። እባክዎ ትንሽ ቆይተው ይጻፉ።" : "You've sent a lot of messages. Please wait a few minutes before the next one.");
     return;
   }
+  // "typing…" straight away; the Concierge's answer follows as soon as it's written.
+  await sendTyping(chat);
   // Customer flows in progress (booking slots, rating comment, birth month) are handled by the Concierge job.
   await enqueue({
     type: "customer.message",

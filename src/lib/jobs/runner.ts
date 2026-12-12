@@ -96,7 +96,17 @@ export async function drain(opts: { maxMs: number; workerId: string; maxJobs?: n
 }
 
 /** Run one job right away (e.g. after the webhook answered). The tick is the safety net. */
-export async function runJobNow(jobId: string, workerId = "after"): Promise<void> {
+/**
+ * Run one job now (the webhook does this right after answering Telegram), then the jobs it queued
+ * that are due now (the reply to a customer, an approval's execution), so nothing waits for the
+ * next tick. Up to 3 levels deep; the tick is still the safety net.
+ */
+export async function runJobNow(jobId: string, workerId = "after", opts: { followUps?: boolean; depth?: number } = {}): Promise<void> {
   const job = await claimById(jobId, workerId);
-  if (job) await runJob(job);
+  if (!job) return;
+  const followUps: string[] = [];
+  await runWithContext({ followUps }, () => runJob(job));
+  const depth = opts.depth ?? 0;
+  if (opts.followUps === false || depth >= 3) return;
+  for (const id of followUps) await runJobNow(id, workerId, { depth: depth + 1 });
 }
