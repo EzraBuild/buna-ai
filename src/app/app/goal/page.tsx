@@ -55,10 +55,10 @@ export default async function GoalPage() {
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <PageHeader eyebrow={<>Goal · {goal.status.toLowerCase()}</>} title="Goal & plan" subtitle={goal.measureText ?? undefined} />
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
         <Card title="Customers through the door" description="Counted by codes redeemed at your counter, in the goal's hours.">
           {f && goal.target ? (
             <div className="space-y-5">
@@ -87,7 +87,7 @@ export default async function GoalPage() {
         <Card label="The agreed brief" title="Spec" flush>
           <dl className="divide-y divide-line">
             {spec.map(([k, v]) => (
-              <div key={k} className="grid grid-cols-[6.5rem_1fr] gap-3 px-4 py-2 text-[13px]">
+              <div key={k} className="grid grid-cols-[6.5rem_1fr] gap-3 px-5 py-2.5 text-[13px]">
                 <dt className="label-mono pt-0.5">{k}</dt>
                 <dd className="min-w-0 text-foreground">{v}</dd>
               </div>
@@ -96,7 +96,7 @@ export default async function GoalPage() {
         </Card>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
         <Card label="Checkpoints" title="Expected vs actual" flush>
           {checkpoints.length === 0 ? (
             <p className="px-4 py-6 text-[13px] text-muted-foreground">Checkpoints arrive with the plan.</p>

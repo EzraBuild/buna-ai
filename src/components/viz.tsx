@@ -155,10 +155,20 @@ export function ProgressChart({
     <div ref={ref} className="relative w-full">
       <svg width={width} height={height} role="img" aria-label={`${label}: ${last ? fmtNum(last.v) : 0} so far against a target of ${target}${forecast != null ? `, heading for about ${fmtNum(forecast)}` : ""}.`}>
         <defs>
-          <linearGradient id={`wash-${gid}`} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="var(--series)" stopOpacity="0.16" />
-            <stop offset="100%" stopColor="var(--series)" stopOpacity="0" />
+          {/* A dot matrix under the line, fading toward the baseline (the accent for what happened, gray for the forecast). */}
+          <pattern id={`dots-${gid}`} width="6" height="6" patternUnits="userSpaceOnUse">
+            <circle cx="3" cy="3" r="1.1" fill="var(--series)" />
+          </pattern>
+          <pattern id={`dots-muted-${gid}`} width="6" height="6" patternUnits="userSpaceOnUse">
+            <circle cx="3" cy="3" r="1.1" fill="var(--series-muted)" />
+          </pattern>
+          <linearGradient id={`fade-${gid}`} x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" stopColor="white" stopOpacity="0.9" />
+            <stop offset="100%" stopColor="white" stopOpacity="0.05" />
           </linearGradient>
+          <mask id={`mask-${gid}`} maskContentUnits="userSpaceOnUse">
+            <rect x={pad.l} y={pad.t} width={iw} height={ih} fill={`url(#fade-${gid})`} />
+          </mask>
         </defs>
         {yt.map((v) => (
           <g key={v}>
@@ -178,9 +188,10 @@ export function ProgressChart({
         <text x={x(deadline) + 8} y={y(target)} dy="0.32em" className="fill-muted-foreground text-[11px]">
           Target {fmtNum(target)}
         </text>
-        {/* Forecast: from today to the deadline, in the muted gray. */}
+        {/* Forecast: from today to the deadline, in the muted gray, over gray dots. */}
         {last && forecast != null && (
           <>
+            <path d={`M${x(last.t)},${y(last.v)}L${x(deadline)},${y(forecast)}L${x(deadline)},${y(0)}L${x(last.t)},${y(0)}Z`} fill={`url(#dots-muted-${gid})`} mask={`url(#mask-${gid})`} />
             <line x1={x(last.t)} y1={y(last.v)} x2={x(deadline)} y2={y(forecast)} stroke="var(--series-muted)" strokeWidth="2" strokeLinecap="round" />
             <circle cx={x(deadline)} cy={y(forecast)} r="4.5" fill="var(--card)" stroke="var(--series-muted)" strokeWidth="2" />
             {Math.abs(y(forecast) - y(target)) > 14 && (
@@ -192,9 +203,14 @@ export function ProgressChart({
         )}
         {last && (
           <>
-            <path d={area} fill={`url(#wash-${gid})`} />
+            <path d={area} fill={`url(#dots-${gid})`} mask={`url(#mask-${gid})`} />
             <path d={line} fill="none" stroke="var(--series)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-            <circle cx={x(last.t)} cy={y(last.v)} r="4.5" fill="var(--series)" stroke="var(--card)" strokeWidth="2" />
+            {/* A marker each week, and today's point ringed. */}
+            {actual.filter((_, i) => i > 0 && i < actual.length - 1 && i % 7 === 0).map((p) => (
+              <circle key={p.t} cx={x(p.t)} cy={y(p.v)} r="4" fill="var(--series)" stroke="var(--card)" strokeWidth="2" />
+            ))}
+            <circle cx={x(last.t)} cy={y(last.v)} r="8" fill="var(--card)" stroke="var(--series)" strokeWidth="2" />
+            <circle cx={x(last.t)} cy={y(last.v)} r="3.5" fill="var(--series)" />
           </>
         )}
         {h && (
@@ -238,10 +254,19 @@ export function Sparkline({ values, width = 112, height = 36, label }: { values:
   const max = Math.max(1, ...values);
   const pts: [number, number][] = values.map((v, i) => [3 + (i / (values.length - 1)) * (width - 6), 3 + (height - 6) * (1 - v / max)]);
   const [lx, ly] = pts[pts.length - 1];
+  const d = smoothPath(pts);
+  const gid = `spark-${label.length}-${values.length}`;
   return (
     <svg width={width} height={height} role="img" aria-label={label} className="shrink-0 overflow-visible">
-      <path d={smoothPath(pts)} fill="none" stroke="var(--series-muted)" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx={lx} cy={ly} r="3.5" fill="var(--series)" stroke="var(--card)" strokeWidth="2" />
+      <defs>
+        <linearGradient id={gid} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stopColor="var(--series)" stopOpacity="0.22" />
+          <stop offset="100%" stopColor="var(--series)" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={`${d}L${pts[pts.length - 1][0]},${height}L${pts[0][0]},${height}Z`} fill={`url(#${gid})`} />
+      <path d={d} fill="none" stroke="var(--series)" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx={lx} cy={ly} r="3" fill="var(--series)" stroke="var(--card)" strokeWidth="1.5" />
     </svg>
   );
 }
@@ -273,13 +298,12 @@ export function Columns({ data, height = 140, label, highlightLast = true }: { d
           const cx = pad.l + band * i + band / 2;
           const bh = Math.max(d.v > 0 ? 2 : 0, ih - (y(d.v) - pad.t));
           const top = pad.t + ih - bh;
-          const r = Math.min(4, bh);
           const isLast = highlightLast && i === data.length - 1;
           const fill = hover === i ? "var(--crema)" : isLast ? "var(--series)" : "var(--series-muted)";
           return (
             <g key={d.label + i} onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)}>
               <rect x={cx - band / 2} y={pad.t} width={band} height={ih} fill="transparent" />
-              {bh > 0 && <path d={`M${cx - bw / 2},${pad.t + ih}V${top + r}Q${cx - bw / 2},${top} ${cx - bw / 2 + r},${top}H${cx + bw / 2 - r}Q${cx + bw / 2},${top} ${cx + bw / 2},${top + r}V${pad.t + ih}Z`} fill={fill} />}
+              {bh > 0 && <rect x={cx - bw / 2} y={top} width={bw} height={bh} fill={fill} />}
               {(i === 0 || i === data.length - 1 || (data.length > 8 && i === Math.floor(data.length / 2))) && (
                 <text x={cx} y={height - 6} textAnchor="middle" className="fill-muted-foreground text-[11px]">
                   {d.label}
@@ -303,8 +327,8 @@ export function Columns({ data, height = 140, label, highlightLast = true }: { d
 export function Progress({ value, max, className, label }: { value: number; max: number; className?: string; label: string }) {
   const pct = max > 0 ? Math.min(100, (value / max) * 100) : 0;
   return (
-    <div className={cn("h-2 w-full overflow-hidden rounded-full bg-series/15", className)} role="meter" aria-valuenow={value} aria-valuemin={0} aria-valuemax={max} aria-label={label}>
-      <div className="h-full rounded-full bg-series transition-[width] duration-700" style={{ width: `${pct}%`, minWidth: value > 0 ? 6 : 0 }} />
+    <div className={cn("h-1.5 w-full overflow-hidden bg-series/15", className)} role="meter" aria-valuenow={value} aria-valuemin={0} aria-valuemax={max} aria-label={label}>
+      <div className="h-full bg-series transition-[width] duration-700" style={{ width: `${pct}%`, minWidth: value > 0 ? 4 : 0 }} />
     </div>
   );
 }

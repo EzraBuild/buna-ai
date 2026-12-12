@@ -5,19 +5,28 @@ import { cn } from "@/lib/utils";
 export { cn };
 
 /**
- * Buna's building blocks (docs/DESIGN_SYSTEM.md): white cards with soft rounded edges on a warm
- * off-white page, clear type, generous space, and the coffee-orange accent only for what matters.
+ * Buna's building blocks (docs/DESIGN_SYSTEM.md): square white cards with L-shaped corner marks,
+ * set apart by space on a warm off-white page; hairlines, clear type, small mono metadata, and the
+ * coffee-orange accent only for what matters.
  */
 
-/** Retired decorations (crosshair marks, corner brackets): kept so old imports compile, render nothing. */
+/** Retired crosshair marks: kept so old imports compile, renders nothing. */
 export function Marks(props: { className?: string }) {
   void props;
   return null;
 }
 
-export function Corners(props: { className?: string }) {
-  void props;
-  return null;
+/** L-shaped marks on the four corners of the nearest positioned parent (every card has them). */
+export function Corners({ className }: { className?: string }) {
+  const c = "pointer-events-none absolute size-2.5 border-foreground/35";
+  return (
+    <span className={cn("pointer-events-none absolute -inset-px", className)} aria-hidden>
+      <span className={cn(c, "left-0 top-0 border-l border-t")} />
+      <span className={cn(c, "right-0 top-0 border-r border-t")} />
+      <span className={cn(c, "bottom-0 left-0 border-b border-l")} />
+      <span className={cn(c, "bottom-0 right-0 border-b border-r")} />
+    </span>
+  );
 }
 
 export function MonoLabel({ children, className, as: Tag = "span" }: { children: ReactNode; className?: string; as?: ElementType }) {
@@ -52,7 +61,7 @@ export function Kbd({ children, className }: { children: ReactNode; className?: 
 /** A window frame around real UI (Ebb's hero). */
 export function ProductWindow({ title, children, className, bodyClassName }: { title: ReactNode; children: ReactNode; className?: string; bodyClassName?: string }) {
   return (
-    <figure className={cn("overflow-hidden rounded-2xl border border-line bg-card shadow-card", className)}>
+    <figure className={cn("relative overflow-hidden border border-line bg-card", className)}>
       <div className="flex h-9 items-center justify-between border-b border-line px-3">
         <span className="label-mono normal-case tracking-normal text-muted-foreground">{title}</span>
         <span className="flex items-center gap-3 text-dim" aria-hidden>
@@ -70,7 +79,8 @@ export function ProductWindow({ title, children, className, bodyClassName }: { t
 
 export function Card({ children, className, title, action, description, id, label, flush }: { children: ReactNode; className?: string; title?: ReactNode; action?: ReactNode; description?: ReactNode; id?: string; label?: ReactNode; flush?: boolean }) {
   return (
-    <section id={id} className={cn("relative min-w-0 scroll-mt-20 rounded-2xl border border-line bg-card shadow-card", !flush && "p-5", className)}>
+    <section id={id} className={cn("relative min-w-0 scroll-mt-20 border border-line bg-card", !flush && "p-5", className)}>
+      <Corners />
       {(title || action || label) && (
         <div className={cn("mb-4 flex flex-wrap items-start justify-between gap-x-3 gap-y-2", flush && "mb-0 border-b border-line px-5 py-4")}>
           <div className="min-w-0">
@@ -100,21 +110,21 @@ export function PageHeader({ title, subtitle, action, eyebrow }: { title: string
 }
 
 const chipTones = {
-  neutral: "border-transparent bg-muted text-muted-foreground",
-  good: "border-transparent bg-good/12 text-good",
-  warn: "border-transparent bg-warn/12 text-warn",
-  bad: "border-transparent bg-bad/12 text-bad",
-  info: "border-transparent bg-info/10 text-info",
-  brand: "border-transparent bg-crema/12 text-crema",
-  accent: "border-transparent bg-crema text-crema-foreground",
-  solid: "border-transparent bg-foreground text-background",
+  neutral: "border-line-strong bg-card text-muted-foreground",
+  good: "border-good/30 bg-good/[0.08] text-good",
+  warn: "border-warn/30 bg-warn/[0.08] text-warn",
+  bad: "border-bad/30 bg-bad/[0.08] text-bad",
+  info: "border-info/30 bg-info/[0.07] text-info",
+  brand: "border-crema/35 bg-crema/[0.08] text-crema",
+  accent: "border-crema bg-crema text-crema-foreground",
+  solid: "border-foreground bg-foreground text-background",
 } as const;
 export type Tone = keyof typeof chipTones;
 
-/** Status pill: a soft tint, rounded. Always carries a word, never colour alone. */
+/** Status tag: square, a hairline and a light tint. Always carries a word, never colour alone. */
 export function Badge({ children, tone = "neutral", className, dashed, mono }: { children: ReactNode; tone?: Tone; className?: string; dashed?: boolean; mono?: boolean }) {
   return (
-    <span className={cn("inline-flex h-6 items-center gap-1 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap", mono && "tabular-nums", dashed && "border-dashed border-line-strong", chipTones[tone], className)}>
+    <span className={cn("inline-flex h-6 items-center gap-1 border px-2 text-xs font-medium whitespace-nowrap", mono && "font-mono text-[11px] tabular-nums", dashed && "border-dashed border-line-strong", chipTones[tone], className)}>
       {children}
     </span>
   );
@@ -124,7 +134,8 @@ export const Chip = Badge;
 export function Stat({ label, value, hint, tone, children }: { label: ReactNode; value: ReactNode; hint?: ReactNode; tone?: "good" | "warn" | "bad"; children?: ReactNode }) {
   const color = tone === "good" ? "text-good" : tone === "warn" ? "text-warn" : tone === "bad" ? "text-bad" : "text-foreground";
   return (
-    <div className="relative min-w-0 rounded-2xl border border-line bg-card p-5 shadow-card">
+    <div className="relative min-w-0 border border-line bg-card p-5">
+      <Corners />
       <div className="label-mono">{label}</div>
       <div className={cn("mt-2 text-[28px] leading-none font-semibold tracking-tight", color)}>{value}</div>
       {hint && <div className="mt-2 text-xs text-muted-foreground">{hint}</div>}
@@ -135,8 +146,8 @@ export function Stat({ label, value, hint, tone, children }: { label: ReactNode;
 
 export function Empty({ title, children, action, icon, className }: { title: string; children?: ReactNode; action?: ReactNode; icon?: ReactNode; className?: string }) {
   return (
-    <div className={cn("relative rounded-xl bg-muted/60 px-6 py-8 text-center", className)}>
-      {icon && <div className="mx-auto mb-3 grid size-9 place-items-center rounded-full bg-card text-muted-foreground shadow-card">{icon}</div>}
+    <div className={cn("relative border border-dashed border-line-strong px-6 py-8 text-center", className)}>
+      {icon && <div className="mx-auto mb-3 grid size-9 place-items-center border border-line bg-card text-muted-foreground">{icon}</div>}
       <p className="text-sm font-medium">{title}</p>
       {children && <div className="mx-auto mt-1 max-w-md text-[13px] text-muted-foreground">{children}</div>}
       {action && <div className="mt-4 flex justify-center">{action}</div>}

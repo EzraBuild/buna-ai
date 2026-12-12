@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowUpRight, Handshake } from "lucide-react";
 import { requireAccess } from "@/lib/access";
-import { Badge, ButtonLink, Card, Empty, Notice, PageHeader, buttonClass } from "@/components/base";
+import { Badge, ButtonLink, Card, Corners, Empty, Notice, PageHeader, buttonClass } from "@/components/base";
 import { StatusPill } from "@/components/charts";
 import { Columns, Progress, ProgressChart, Sparkline } from "@/components/viz";
 import { RunButton } from "@/components/client";
@@ -16,7 +16,8 @@ import { codeTotals, dailyRedemptions, goalBudget, goalTrend } from "./data";
 /** A stat tile: a label, one number, a line of context, and an optional trend. */
 function Tile({ label, value, unit, foot, href, trend, children }: { label: string; value: React.ReactNode; unit?: React.ReactNode; foot?: React.ReactNode; href?: string; trend?: React.ReactNode; children?: React.ReactNode }) {
   const body = (
-    <div className="flex h-full min-w-0 flex-col rounded-2xl border border-line bg-card p-5 shadow-card transition-colors group-hover:border-line-strong">
+    <div className="relative flex h-full min-w-0 flex-col border border-line bg-card p-5 transition-colors group-hover:border-line-strong">
+      <Corners />
       <div className="flex items-center justify-between gap-2">
         <span className="text-[13px] font-medium text-muted-foreground">{label}</span>
         {href && <ArrowUpRight className="size-4 text-dim transition-colors group-hover:text-foreground" aria-hidden />}
@@ -118,7 +119,7 @@ export default async function Today() {
         </Card>
       )}
 
-      <section aria-label="Key numbers" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Key numbers" className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
         <Tile
           label="Goal progress"
           href="/app/goal"
@@ -218,7 +219,8 @@ export default async function Today() {
                 </ul>
               )}
             </Card>
-            <section className="min-w-0 overflow-hidden rounded-2xl border border-line bg-card shadow-card" aria-label="What Buna did">
+            <section className="relative min-w-0 border border-line bg-card" aria-label="What Buna did">
+          <Corners />
               <FeedHeader />
               <div className="max-h-[420px] overflow-y-auto">
                 <ActivityFeed businessId={business.id} limit={14} />

@@ -6,6 +6,7 @@ import { Check, CornerDownLeft, Loader2, PenLine } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BeanMark } from "@/components/brand";
 import { STEPS, type StepKey } from "./steps";
+import { Corners } from "@/components/base";
 import { hireAgree, hireAnswer, hireApprovePlan, hireBack, hireChangePlan, hireChoose, hireRestart, hireStart, hireWritePlan, type HireResult } from "./actions";
 
 export type { StepKey };
@@ -38,9 +39,9 @@ export function Stepper({ current }: { current: StepKey | "DONE" }) {
           const done = i < idx;
           const now = i === idx;
           return (
-            <li key={s.key} aria-current={now ? "step" : undefined} className={cn("relative min-w-0 rounded-xl border px-3 py-2.5", now ? "border-crema/40 bg-crema/[0.06] max-sm:col-span-2" : "border-line bg-card")}>
+            <li key={s.key} aria-current={now ? "step" : undefined} className={cn("relative min-w-0 border px-3 py-2.5", now ? "border-crema/40 bg-crema/[0.06] max-sm:col-span-2" : "border-line bg-card")}>
               <div className="flex items-center gap-2">
-                <span className={cn("grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold", done ? "bg-foreground text-background" : now ? "bg-crema text-crema-foreground" : "bg-muted text-muted-foreground")}>{done ? <Check className="size-3" aria-hidden /> : i + 1}</span>
+                <span className={cn("grid size-5 shrink-0 place-items-center font-mono text-[11px] font-semibold", done ? "bg-foreground text-background" : now ? "bg-crema text-crema-foreground" : "bg-muted text-muted-foreground")}>{done ? <Check className="size-3" aria-hidden /> : i + 1}</span>
                 <span className={cn("truncate text-[13px] font-medium", !done && !now && "text-muted-foreground", !now && "max-sm:sr-only")}>{s.label}</span>
               </div>
               <div className="mt-1 hidden truncate text-xs text-muted-foreground md:block">{s.hint}</div>
@@ -81,7 +82,7 @@ function Bubble({ e }: { e: Entry }) {
   return (
     <div className={cn("flex animate-rise gap-2.5", buna ? "justify-start" : "justify-end")}>
       {buna && <BeanMark className="mt-0.5 size-6 shrink-0 text-muted-foreground" title="Buna" />}
-      <div lang={am(e.text) ? "am" : undefined} className={cn("max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-[14px] leading-relaxed", buna ? "rounded-tl-md bg-muted text-foreground" : "rounded-tr-md bg-foreground text-background")}>
+      <div lang={am(e.text) ? "am" : undefined} className={cn("max-w-[85%] whitespace-pre-wrap rounded-[18px] px-4 py-2.5 text-[14px] leading-relaxed", buna ? "rounded-tl-[6px] bg-muted text-foreground" : "rounded-tr-[6px] bg-foreground text-background")}>
         {e.text}
       </div>
     </div>
@@ -132,7 +133,7 @@ export function HireChat({ entries, state, canEdit, ownerFirstName }: { entries:
       {suggestions.length > 0 && (
         <div className="flex flex-wrap gap-1.5" aria-label="Examples">
           {suggestions.map((s) => (
-            <button key={s} type="button" lang={am(s) ? "am" : undefined} onClick={() => setText(s)} className="max-w-full truncate rounded-full border border-line bg-card px-3 py-1 text-left text-[12px] text-muted-foreground transition-colors hover:border-line-strong hover:text-foreground">
+            <button key={s} type="button" lang={am(s) ? "am" : undefined} onClick={() => setText(s)} className="max-w-full truncate border border-line bg-card px-3 py-1 text-left text-[12px] text-muted-foreground transition-colors hover:border-line-strong hover:text-foreground">
               {s}
             </button>
           ))}
@@ -177,7 +178,8 @@ export function HireChat({ entries, state, canEdit, ownerFirstName }: { entries:
   const btnSecondary = "inline-flex h-9 items-center rounded-lg border border-line-strong bg-card px-4 text-sm transition-colors hover:bg-accent disabled:opacity-50";
 
   return (
-    <section className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-card shadow-card" aria-label="Conversation with Buna">
+    <section className="relative flex min-w-0 flex-col border border-line bg-card" aria-label="Conversation with Buna">
+      <Corners />
       <div className="flex h-12 items-center justify-between border-b border-line px-5">
         <span className="text-[15px] font-semibold tracking-tight">Conversation</span>
         <span className="text-[13px] text-muted-foreground">{pending ? "Buna is typing…" : "Buna · your manager"}</span>
@@ -193,7 +195,7 @@ export function HireChat({ entries, state, canEdit, ownerFirstName }: { entries:
         {pending && (
           <div className="flex items-center gap-2.5">
             <BeanMark className="size-6 text-muted-foreground" title="" />
-            <span className="inline-flex items-center gap-1 rounded-2xl rounded-tl-md bg-muted px-4 py-3" aria-label="Buna is typing">
+            <span className="inline-flex items-center gap-1 rounded-[18px] rounded-tl-[6px] bg-muted px-4 py-3" aria-label="Buna is typing">
               <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground [animation-delay:-0.3s]" />
               <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground [animation-delay:-0.15s]" />
               <span className="size-1.5 animate-bounce rounded-full bg-muted-foreground" />
