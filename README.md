@@ -8,8 +8,8 @@ The full design is in [`docs/DESIGN.md`](docs/DESIGN.md), the visual design syst
 
 | | |
 | --- | --- |
-| Live dashboard | **<DEMO_URL>** (sign in with Google, then "Open the demo café" for a read-only tour) |
-| The café's bot | **https://t.me/<BOT_USERNAME>** |
+| Live dashboard | **https://buna.justsee.me** (sign in with Google, then "Open the demo café" for a read-only tour) |
+| The café's bot | **https://t.me/buna_ai_bot** |
 | The demo channel | **<CHANNEL_LINK>** |
 
 **Claim and redeem a code (2 minutes, two phones):**
@@ -159,7 +159,7 @@ flowchart LR
 2. Add the service keys in Vercel (`vercel env add NAME production --sensitive`, or the dashboard): `GEMINI_API_KEY`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_USERNAME`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, `DEV_ALERT_CHAT_ID`, `DEMO_OWNER_EMAILS`. In the GitHub `production` environment, add the secret `VERCEL_TOKEN` (Vercel → Account → Tokens). The deploy job reads everything else from Vercel.
 3. Merge the release pull request from `dev` into `main`. The Deploy workflow migrates, deploys and smoke-tests. Then seed the demo café once: `DATABASE_URL=<direct url> npm run db:seed`.
 4. The bot sets itself up: on its first run the tick registers the Telegram webhook with the server's own secret token, plus the command menu, and checks it every 6 hours. `npm run telegram:setup` does the same by hand, if you have the values locally.
-5. cron-job.org: every 5 minutes, `GET https://buna-ai.vercel.app/api/tick` with the header `Authorization: Bearer <TICK_SECRET>` and a 60 s timeout.
+5. cron-job.org: every 5 minutes, `GET https://buna.justsee.me/api/tick` with the header `Authorization: Bearer <TICK_SECRET>` and a 60 s timeout.
 6. Add the production redirect URIs to Google (`/api/auth/callback/google`), Meta and TikTok.
 7. Point an uptime monitor at `GET /api/health`. With `Authorization: Bearer <TICK_SECRET>` it also returns the checks, job metrics and SLOs. Developer alerts go to `DEV_ALERT_CHAT_ID` on Telegram.
 
