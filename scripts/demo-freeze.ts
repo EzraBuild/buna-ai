@@ -10,12 +10,15 @@
 import { config } from "dotenv";
 config({ path: ".env.local", quiet: true });
 config({ quiet: true });
+const { SANDBOX_PERSONAS } = await import("../src/lib/telegram/sandbox");
 const url = process.env.DATABASE_URL ?? "";
 if (!/localhost|127\.0\.0\.1/.test(url) && !process.argv.includes("--yes")) {
   console.error("DATABASE_URL is not local. Re-run with --yes if you mean to freeze the demo café there.");
   process.exit(2);
 }
-const SIM_TELEGRAM_IDS = ["7000001", "7000002"]; // sim/simulator.ts OWNER_TG and STAFF_TG
+// sim/simulator.ts OWNER_TG and STAFF_TG, and the Telegram sandbox's owner, staff and customer
+// (a café run through the sandbox locally and copied here carries those).
+const SIM_TELEGRAM_IDS = ["7000001", "7000002", ...Object.values(SANDBOX_PERSONAS).map((p) => String(p.id))];
 const { db } = await import("../src/lib/db");
 const { DEMO_CAFE } = await import("../prisma/fixtures");
 const b = await db.business.findUnique({ where: { slug: DEMO_CAFE.slug } });
