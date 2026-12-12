@@ -9,6 +9,8 @@ import { alertDeveloper } from "@/lib/alerts";
 import { assertClosed, BREAKERS, recordFailure, recordSuccess } from "@/lib/circuit";
 import { addisDayKey, addisStartOfDay, businessNow } from "@/lib/time";
 import { Prisma } from "@/generated/prisma/client";
+import { annotateContext, currentContext } from "@/lib/context";
+import { log } from "@/lib/log";
 
 /**
  * Every agent call goes through runAgent (docs/ENGINEERING.md "LLM safety"):
@@ -210,8 +212,12 @@ export async function runAgent<S extends z.ZodType>(input: RunAgentInput<S>): Pr
   const day = input.businessId ? await assertBudget(input.businessId) : null;
 
   const cacheKey = input.cache ? cacheKeyFor(input as RunAgentInput<z.ZodType>, label(primary), settings) : null;
+  if (input.goalId || input.planVersion) annotateContext({ goalId: input.goalId ?? undefined, planVersion: input.planVersion ?? undefined });
+  const ctx = currentContext();
   const run = await db.agentRun.create({
     data: {
+      jobId: ctx?.jobId ?? null,
+      requestId: ctx?.requestId ?? null,
       businessId: input.businessId ?? null,
       goalId: input.goalId ?? null,
       planId: input.planId ?? null,
@@ -319,9 +325,11 @@ export async function runAgent<S extends z.ZodType>(input: RunAgentInput<S>): Pr
         update: { runId: run.id, model: label(modelUsed), output: output as Prisma.InputJsonValue, expiresAt: new Date(Date.now() + CACHE_TTL_MS) },
       });
     }
+    log.info("agent.run", { runId: run.id, agent: input.agent, purpose: input.purpose, promptVersion: input.promptVersion, model: modelUsed, ms: Date.now() - started, inputTokens: usage?.inputTokens ?? null, outputTokens: usage?.outputTokens ?? null, schemaMisses, fellBack });
     return { output, runId: run.id, model: modelUsed, cached: false };
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
+    log.warn("agent.run_failed", { runId: run.id, agent: input.agent, purpose: input.purpose, promptVersion: input.promptVersion, ms: Date.now() - started, error: e });
     await step("error", e instanceof Error ? e.name : "error", { message: message.slice(0, 2000) }).catch(() => {});
     await db.agentRun
       .update({ where: { id: run.id }, data: { status: "ERROR", error: message.slice(0, 2000), durationMs: Date.now() - started } })

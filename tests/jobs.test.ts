@@ -60,3 +60,13 @@ describe.skipIf(!hasDb)("job queue", () => {
     expect((await db.job.findUniqueOrThrow({ where: { id: job.id } })).status).toBe("PENDING");
   });
 });
+
+describe("Job timings", () => {
+  it("stay meaningful when a demo clock puts runAt a year away", async () => {
+    const { waitedFor } = await import("@/lib/jobs/queue");
+    const job = { lockedAt: new Date("2027-01-01T00:00:00Z"), runAt: new Date("2026-01-01T00:00:00Z") } as Parameters<typeof waitedFor>[0];
+    expect(waitedFor(job)).toBeNull(); // not queueing: the clock moved
+    expect(waitedFor({ ...job, runAt: new Date("2028-01-01T00:00:00Z") })).toBe(0);
+    expect(waitedFor({ ...job, runAt: new Date("2026-12-31T23:59:58Z") })).toBe(2000);
+  });
+});

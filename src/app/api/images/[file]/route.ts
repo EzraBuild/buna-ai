@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { renderJpeg, renderPng, type ImageSpec } from "@/lib/content/render";
+import { log } from "@/lib/log";
 
 export const maxDuration = 30;
 
@@ -23,7 +24,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ file: string }
       headers: { "content-type": m[2] === "jpg" ? "image/jpeg" : "image/png", "cache-control": "public, max-age=3600" },
     });
   } catch (e) {
-    console.error("[images] render failed", e);
+    log.error("images.render_failed", { error: e });
     return new Response("Render failed", { status: 500 });
   }
 }

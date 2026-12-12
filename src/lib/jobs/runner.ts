@@ -1,6 +1,7 @@
+import { log } from "@/lib/log";
 import type { Job } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { claimById, claimDue, markDone, markFailed, PermanentError } from "@/lib/jobs/queue";
+import { claimById, claimDue, markDone, markFailed, PermanentError, waitedFor } from "@/lib/jobs/queue";
 import { HANDLERS } from "@/lib/jobs/handlers";
 import { alertDeveloper } from "@/lib/alerts";
 import { runWithContext } from "@/lib/context";
@@ -8,15 +9,24 @@ import { runWithContext } from "@/lib/context";
 export type JobHandler = (payload: Record<string, unknown>, job: Job) => Promise<unknown>;
 
 export async function runJob(job: Job, now: Date = new Date()): Promise<"done" | "retry" | "dead" | "lost"> {
+  return runWithContext({ jobId: job.id, jobType: job.type, businessId: job.businessId }, () => runJobInContext(job, now));
+}
+
+async function runJobInContext(job: Job, now: Date): Promise<"done" | "retry" | "dead" | "lost"> {
   const load = HANDLERS[job.type];
+  const started = Date.now();
+  const timing = () => ({ attempt: job.attempts, ms: Date.now() - started, queueDelayMs: waitedFor(job) });
   try {
     if (!load) throw new PermanentError(`No handler for job type "${job.type}"`);
     const handler = await load();
-    const result = await runWithContext({ jobId: job.id, jobType: job.type, businessId: job.businessId }, () => handler((job.payload ?? {}) as Record<string, unknown>, job));
+    const result = await handler((job.payload ?? {}) as Record<string, unknown>, job);
     // The lease ran out and another worker took the job: this run's result is dropped.
-    return (await markDone(job, result ?? null)) ? "done" : "lost";
+    const kept = await markDone(job, result ?? null);
+    log.info(kept ? "job.done" : "job.lost", timing());
+    return kept ? "done" : "lost";
   } catch (e) {
     const dead = await markFailed(job, e, now);
+    log[dead ? "error" : "warn"](dead ? "job.dead" : "job.retry", { ...timing(), error: e });
     if (!dead) return "retry";
     await onDead(job, e);
     return "dead";
