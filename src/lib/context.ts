@@ -30,7 +30,7 @@ export function currentContext(): RunContext | undefined {
 }
 
 /** Add fields (goal, plan version) to the current context for the rest of this execution. */
-export function annotateContext(fields: Partial<Pick<RunContext, "businessId" | "goalId" | "planVersion">>): void {
+export function annotateContext(fields: Partial<Pick<RunContext, "businessId" | "goalId" | "planVersion" | "updateId">>): void {
   const store = storage.getStore();
-  if (store) Object.assign(store, fields);
+  if (store) Object.assign(store, Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined && v !== null)));
 }

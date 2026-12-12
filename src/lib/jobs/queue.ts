@@ -94,6 +94,11 @@ export async function claimById(id: string, workerId: string, now: Date = new Da
   return rows[0] ?? null;
 }
 
+/** How long this claim has run (from its lockedAt). */
+const ranFor = (job: Job, now: Date = new Date()) => (job.lockedAt ? Math.max(0, now.getTime() - new Date(job.lockedAt).getTime()) : null);
+/** How long it waited past runAt before this claim. */
+export const waitedFor = (job: Job) => (job.lockedAt ? Math.max(0, new Date(job.lockedAt).getTime() - new Date(job.runAt).getTime()) : null);
+
 /** Only the claim that holds the lease may finish the job. */
 const held = (job: Job) => ({ id: job.id, status: "RUNNING" as const, lockedBy: job.lockedBy });
 
@@ -105,6 +110,8 @@ export async function markDone(job: Job, result: unknown): Promise<boolean> {
       status: "DONE",
       result: (result ?? null) as Prisma.InputJsonValue,
       finishedAt: new Date(),
+      durationMs: ranFor(job),
+      queueDelayMs: waitedFor(job),
       lockedAt: null,
       lockedUntil: null,
       lastError: null,
@@ -134,6 +141,8 @@ export async function markFailed(job: Job, error: unknown, now: Date = new Date(
         status: "PENDING",
         attempts: { decrement: 1 },
         runAt: new Date(now.getTime() + deferMs),
+        durationMs: ranFor(job, now),
+        queueDelayMs: waitedFor(job),
         lockedAt: null,
         lockedUntil: null,
         lastError: message,
@@ -146,13 +155,13 @@ export async function markFailed(job: Job, error: unknown, now: Date = new Date(
     const delay = error instanceof RetryableError && error.delayMs ? error.delayMs : backoffMs(job.attempts);
     await db.job.updateMany({
       where: held(job),
-      data: { status: "PENDING", runAt: new Date(now.getTime() + delay), lockedAt: null, lockedUntil: null, lastError: message },
+      data: { status: "PENDING", runAt: new Date(now.getTime() + delay), durationMs: ranFor(job, now), queueDelayMs: waitedFor(job), lockedAt: null, lockedUntil: null, lastError: message },
     });
     return false;
   }
   const res = await db.job.updateMany({
     where: held(job),
-    data: { status: "FAILED", lockedAt: null, lockedUntil: null, lastError: message, finishedAt: now },
+    data: { status: "FAILED", durationMs: ranFor(job, now), queueDelayMs: waitedFor(job), lockedAt: null, lockedUntil: null, lastError: message, finishedAt: now },
   });
   return res.count === 1;
 }

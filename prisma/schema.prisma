@@ -1080,8 +1080,11 @@ model Job {
   planTaskId     String?
   createdAt      DateTime  @default(now())
   finishedAt     DateTime?
+  queueDelayMs   Int? // how long it waited past runAt before a worker claimed it (latest attempt)
+  durationMs     Int? // how long the latest attempt ran
 
   @@index([status, runAt])
+  @@index([finishedAt])
   @@index([status, lockedUntil])
   @@index([businessId, status])
   @@map("jobs")
@@ -1096,6 +1099,8 @@ model AgentRun {
   planVersion   Int?
   agent         String
   purpose       String
+  jobId         String? // correlation: the job or request this run served
+  requestId     String?
   promptVersion String
   model         String
   input         Json
@@ -1228,6 +1233,8 @@ model SandboxMessage {
 model ProcessedUpdate {
   updateId   BigInt   @id
   receivedAt DateTime @default(now())
+  durationMs Int? // webhook response time (SLO: under 1 s for 95%)
+  ok         Boolean?
   jobId      String?
 
   @@map("processed_updates")
@@ -1308,4 +1315,13 @@ model CircuitBreaker {
   updatedAt DateTime  @updatedAt
 
   @@map("circuit_breakers")
+}
+
+// Liveness of background work (the last tick, the last SLO check) for /api/health.
+model Heartbeat {
+  name String   @id
+  at   DateTime
+  data Json?
+
+  @@map("heartbeats")
 }

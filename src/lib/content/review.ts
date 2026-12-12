@@ -7,6 +7,7 @@ import { checkCaption } from "@/lib/content/guards";
 import { offerSpecSchema, evaluateOffer } from "@/lib/attribution/offers";
 import { setFlow } from "@/lib/telegram/context";
 import { dayTimeLabel } from "@/lib/time";
+import { log } from "@/lib/log";
 
 /**
  * At level 1 the owner approves, edits or skips each post; at level 2 Buna posts at the
@@ -42,7 +43,7 @@ export async function sendForReview(business: Business, groupId: string): Promis
   try {
     png = main.image ? await renderPng(main.image as unknown as ImageSpec) : null;
   } catch (e) {
-    console.error("[review] preview render failed", e);
+    log.error("review.preview_render_failed", { error: e });
   }
   for (const chat of chats) {
     if (png && body.length <= 1024) await sendPhoto(chat, { data: png, filename: "preview.png" }, body, { keyboard });
