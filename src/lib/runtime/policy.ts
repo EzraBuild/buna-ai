@@ -15,7 +15,7 @@ import { businessNow, addDays } from "@/lib/time";
  */
 
 export type GateDecision = "EXECUTED" | "QUEUED_FOR_APPROVAL" | "REFUSED";
-export type GateResult = { decision: GateDecision; reason: string; result?: unknown; approvalId?: string };
+export type GateResult = { decision: GateDecision; reason: string; result?: unknown; approvalId?: string; duplicate?: boolean };
 
 export type ExecContext = { business: Business; actor: Actor; approvalId: string | null };
 
@@ -101,7 +101,7 @@ export async function gate(g: GateInput): Promise<GateResult> {
   // Same action already done (a retried job or a repeated tick): return what happened.
   const prior = await db.actionLog.findUnique({ where: { idempotencyKey: g.idempotencyKey } });
   if (prior?.decision === "EXECUTED") return { decision: "EXECUTED", reason: "Already done", result: prior.output, approvalId: prior.approvalId ?? undefined };
-  if (prior?.decision === "EXECUTING") return { decision: "REFUSED", reason: "Already running" };
+  if (prior?.decision === "EXECUTING") return { decision: "REFUSED", reason: "Already running", duplicate: true };
   if (prior?.decision === "QUEUED_FOR_APPROVAL" && !g.approvalId) return { decision: "QUEUED_FOR_APPROVAL", reason: "Waiting for the owner", approvalId: prior.approvalId ?? undefined };
 
   const errors = impl.check ? await impl.check(ctx, g.input) : [];
@@ -143,6 +143,15 @@ export async function gate(g: GateInput): Promise<GateResult> {
     const approval = await db.approval.findUnique({ where: { id: g.approvalId } });
     if (!approval || approval.businessId !== b.id) return refuse("Approval not found for this business.");
     if (approval.status !== "APPROVED") return refuse(`The owner hasn't approved this (status: ${approval.status.toLowerCase()}).`);
+    if (!approval.decidedAt || approval.decidedAt > approval.expiresAt) return refuse("The approval came after its deadline.");
+    if (approval.planTaskId) {
+      // An approval belongs to one plan version. If that plan was replaced, it can never run.
+      const task = await db.planTask.findUnique({ where: { id: approval.planTaskId }, include: { plan: { select: { status: true, version: true } } } });
+      if (task && task.plan.status !== "ACTIVE") {
+        await db.approval.updateMany({ where: { id: approval.id, executedAt: null }, data: { status: "SUPERSEDED" } });
+        return refuse(`The plan this was approved for (v${task.plan.version}) has been replaced.`);
+      }
+    }
     if (approval.capability !== cap.name) return refuse("The approval was for a different action.");
     if (stableHash(approval.payload) !== stableHash(g.input)) return refuse("The action differs from what the owner approved.");
     if (approval.executedAt) return { decision: "EXECUTED", reason: "Already done", result: approval.executionResult, approvalId: approval.id };
@@ -159,7 +168,7 @@ export async function gate(g: GateInput): Promise<GateResult> {
         data: { businessId: b.id, capability: cap.name, tier, decision: "EXECUTING", reason: "Running", actor: g.actor, input: g.input as Prisma.InputJsonValue, idempotencyKey: g.idempotencyKey, approvalId: g.approvalId ?? null, createdAt: businessNow(b) },
       });
     } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return { decision: "REFUSED", reason: "Already running or done" };
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return { decision: "REFUSED", reason: "Already running or done", duplicate: true };
       throw e;
     }
   }

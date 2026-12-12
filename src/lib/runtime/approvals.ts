@@ -84,9 +84,15 @@ export async function decideApproval(approvalId: string, decision: Decision, by:
   }
   const decidedBy = by.telegramUserId ?? by.userId ?? null;
   if (decision === "approve") {
-    const updated = await db.approval.updateMany({ where: { id: a.id, status: "PENDING" }, data: { status: "APPROVED", decidedAt: now, decidedBy } });
-    if (updated.count === 0) return { ok: false, message: "Already decided." };
-    await enqueue({ type: "approval.execute", key: `approval-exec:${a.id}`, businessId: a.businessId, payload: { approvalId: a.id } });
+    // Atomic: the status flips only from PENDING and before the deadline, and the execute job is
+    // queued in the same transaction. A second tap finds nothing to flip and changes nothing.
+    const approved = await db.$transaction(async (tx) => {
+      const updated = await tx.approval.updateMany({ where: { id: a.id, status: "PENDING", expiresAt: { gt: now } }, data: { status: "APPROVED", decidedAt: now, decidedBy } });
+      if (updated.count === 0) return false;
+      await enqueue({ type: "approval.execute", key: `approval-exec:${a.id}`, businessId: a.businessId, payload: { approvalId: a.id } }, tx);
+      return true;
+    });
+    if (!approved) return { ok: false, message: "Already decided." };
     await clearButtons(a);
     return { ok: true, message: `Approved: ${a.title}. On it.` };
   }
@@ -120,6 +126,7 @@ export async function executeApproval(approvalId: string): Promise<unknown> {
     goalId: a.goalId,
     approvalId: a.id,
   });
+  if (res.duplicate) return res; // another worker is running (or ran) this very action: nothing to report
   if (res.decision === "EXECUTED") {
     if (a.planTaskId) await db.planTask.updateMany({ where: { id: a.planTaskId, status: "WAITING_APPROVAL" }, data: { status: "DONE", result: (res.result ?? null) as object, finishedAt: new Date() } });
   } else {

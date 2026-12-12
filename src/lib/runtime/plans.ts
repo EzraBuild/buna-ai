@@ -1,4 +1,4 @@
-import { db } from "@/lib/db";
+import { db, type Tx } from "@/lib/db";
 import type { Goal, Plan as PlanRow } from "@/generated/prisma/client";
 import { Prisma } from "@/generated/prisma/client";
 import type { Plan } from "@/lib/runtime/plan-schema";
@@ -6,6 +6,19 @@ import { parseDue } from "@/lib/runtime/validator";
 import { businessNow, dayKeyToDate, shortDate } from "@/lib/time";
 
 /** Plans are versioned; each version records why it changed and what changed. */
+
+/** Another replan saved a version after this one started: this one is dropped, never merged. */
+export class StalePlanError extends Error {
+  constructor(public readonly expected: number, public readonly found: number) {
+    super(`Plan version ${found} was written while this replan was based on version ${expected}.`);
+    this.name = "StalePlanError";
+  }
+}
+
+/** One plan writer at a time per café: a transaction-scoped Postgres advisory lock. */
+async function lockPlans(tx: Tx, businessId: string) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`plans:${businessId}`}))`;
+}
 
 export async function savePlanVersion(input: {
   goal: Goal;
@@ -17,32 +30,37 @@ export async function savePlanVersion(input: {
   validationErrors?: string[];
   attempt: number;
   agentRunId: string | null;
+  /** The latest version when this replan started (optimistic concurrency). Omit to skip the check. */
+  expectedLatestVersion?: number;
 }): Promise<PlanRow> {
-  const last = await db.plan.findFirst({ where: { goalId: input.goal.id }, orderBy: { version: "desc" } });
-  const version = (last?.version ?? 0) + 1;
   const business = await db.business.findUniqueOrThrow({ where: { id: input.goal.businessId } });
-  const row = await db.plan.create({
-    data: {
-      createdAt: businessNow(business), // business time, so the once-a-day rule works with the demo clock
-      businessId: input.goal.businessId,
-      goalId: input.goal.id,
-      version,
-      status: input.status,
-      hypothesis: input.plan.hypothesis,
-      workstreams: input.plan.workstreams,
-      data: input.plan as unknown as Prisma.InputJsonValue,
-      reason: input.reason,
-      trigger: input.trigger,
-      diff: (input.diff ?? undefined) as Prisma.InputJsonValue | undefined,
-      validationErrors: (input.validationErrors ?? undefined) as Prisma.InputJsonValue | undefined,
-      attempt: input.attempt,
-      agentRunId: input.agentRunId,
-    },
-  });
-  if (input.status === "INVALID") return row;
-  for (const t of input.plan.tasks) {
-    await db.planTask.create({
+  return db.$transaction(async (tx) => {
+    await lockPlans(tx, input.goal.businessId);
+    const last = await tx.plan.findFirst({ where: { goalId: input.goal.id }, orderBy: { version: "desc" } });
+    const latest = last?.version ?? 0;
+    if (input.expectedLatestVersion !== undefined && latest !== input.expectedLatestVersion) throw new StalePlanError(input.expectedLatestVersion, latest);
+    const version = latest + 1;
+    const row = await tx.plan.create({
       data: {
+        createdAt: businessNow(business), // business time, so the once-a-day rule works with the demo clock
+        businessId: input.goal.businessId,
+        goalId: input.goal.id,
+        version,
+        status: input.status,
+        hypothesis: input.plan.hypothesis,
+        workstreams: input.plan.workstreams,
+        data: input.plan as unknown as Prisma.InputJsonValue,
+        reason: input.reason,
+        trigger: input.trigger,
+        diff: (input.diff ?? undefined) as Prisma.InputJsonValue | undefined,
+        validationErrors: (input.validationErrors ?? undefined) as Prisma.InputJsonValue | undefined,
+        attempt: input.attempt,
+        agentRunId: input.agentRunId,
+      },
+    });
+    if (input.status === "INVALID") return row;
+    await tx.planTask.createMany({
+      data: input.plan.tasks.map((t) => ({
         businessId: input.goal.businessId,
         planId: row.id,
         goalId: input.goal.id,
@@ -54,28 +72,38 @@ export async function savePlanVersion(input: {
         dependsOn: t.dependsOn,
         due: parseDue(t.due)!,
         check: t.check,
-      },
+      })),
     });
-  }
-  for (const c of input.plan.checkpoints) {
-    await db.checkpoint.create({
-      data: { businessId: input.goal.businessId, goalId: input.goal.id, planId: row.id, date: new Date(dayKeyToDate(c.date).getTime() + 20 * 3_600_000), expectedRedemptions: c.expectedRedemptions },
+    await tx.checkpoint.createMany({
+      data: input.plan.checkpoints.map((c) => ({ businessId: input.goal.businessId, goalId: input.goal.id, planId: row.id, date: new Date(dayKeyToDate(c.date).getTime() + 20 * 3_600_000), expectedRedemptions: c.expectedRedemptions })),
     });
-  }
-  return row;
+    return row;
+  });
 }
 
 /**
- * Make a plan version the running one. The previous version is superseded and its tasks that
- * haven't started are cancelled; tasks already done or running are kept as history.
+ * Make a plan version the running one. The previous version is superseded: its tasks that haven't
+ * started are cancelled and its approvals that haven't run can never run. Tasks already done or
+ * running are kept as history. A newer version written in the meantime wins: this one is refused.
  */
 export async function activatePlan(planId: string) {
   const plan = await db.plan.findUniqueOrThrow({ where: { id: planId } });
   return db.$transaction(async (tx) => {
+    await lockPlans(tx, plan.businessId);
+    const fresh = await tx.plan.findUniqueOrThrow({ where: { id: plan.id } });
+    if (fresh.status === "ACTIVE") return { planId: plan.id, version: plan.version, superseded: [] as number[], alreadyActive: true };
+    if (fresh.status !== "PENDING_APPROVAL") throw new Error(`Plan v${plan.version} is ${fresh.status.toLowerCase()} and can't be activated.`);
+    const newer = await tx.plan.findFirst({ where: { goalId: plan.goalId, version: { gt: plan.version }, status: { in: ["PENDING_APPROVAL", "ACTIVE"] } } });
+    if (newer) throw new StalePlanError(plan.version, newer.version);
     const previous = await tx.plan.findMany({ where: { goalId: plan.goalId, status: "ACTIVE", NOT: { id: plan.id } } });
     for (const p of previous) {
       await tx.plan.update({ where: { id: p.id }, data: { status: "SUPERSEDED" } });
       await tx.planTask.updateMany({ where: { planId: p.id, status: { in: ["PENDING"] } }, data: { status: "CANCELLED", error: `Replaced by plan v${plan.version}` } });
+      const taskIds = (await tx.planTask.findMany({ where: { planId: p.id }, select: { id: true } })).map((t) => t.id);
+      await tx.approval.updateMany({
+        where: { status: { in: ["PENDING", "APPROVED", "CHANGE_REQUESTED"] }, executedAt: null, planTaskId: { in: taskIds } },
+        data: { status: "SUPERSEDED", changeNote: `Plan v${p.version} was replaced by v${plan.version}` },
+      });
     }
     await tx.plan.update({ where: { id: plan.id }, data: { status: "ACTIVE", approvedAt: new Date() } });
     await tx.goal.update({ where: { id: plan.goalId }, data: { status: "ACTIVE" } });
