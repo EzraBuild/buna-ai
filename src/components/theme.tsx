@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 export type Theme = "dark" | "light";
 
 function read(): Theme {
-  return document.documentElement.classList.contains("light") ? "light" : "dark";
+  return document.documentElement.classList.contains("dark") ? "dark" : "light";
 }
 
 function subscribe(cb: () => void) {
@@ -16,9 +16,9 @@ function subscribe(cb: () => void) {
   return () => obs.disconnect();
 }
 
-/** The current theme; "dark" on the server (the default). */
+/** The current theme; "light" on the server (the default). */
 export function useTheme(): Theme {
-  return useSyncExternalStore(subscribe, read, () => "dark");
+  return useSyncExternalStore(subscribe, read, () => "light");
 }
 
 export function setTheme(t: Theme) {
@@ -37,7 +37,7 @@ export function ThemeToggle({ className }: { className?: string }) {
     <button
       type="button"
       onClick={() => setTheme(next)}
-      className={cn("grid size-8 place-items-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground", className)}
+      className={cn("grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground", className)}
       aria-label={`Switch to ${next} theme`}
       title={`Switch to ${next} theme`}
     >

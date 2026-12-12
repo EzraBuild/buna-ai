@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { requireAccess } from "@/lib/access";
-import { ButtonLink, Empty, PageHeader } from "@/components/base";
+import { Badge, ButtonLink, Empty, PageHeader } from "@/components/base";
 import { offerWindowSchema, windowLabel } from "@/lib/attribution/offers";
 import { planApprovalSummary } from "@/lib/runtime/plan-text";
 import { shortDate } from "@/lib/time";
@@ -40,40 +40,34 @@ function Contract({ goal, current, ownerName, cafe, editable, planLine }: { goal
   const agreed = Boolean(goal?.agreedAt);
   const filled = rows.filter((r) => r.value).length;
   return (
-    <section className="relative min-w-0 border border-line bg-card xl:sticky xl:top-16" aria-label="Goal contract">
-      <div className="flex h-10 items-center justify-between border-b border-line px-4">
-        <span className="label-mono">Goal contract</span>
-        <span className={cn("font-mono text-[10px] uppercase tracking-wider", signed ? "text-crema" : agreed ? "text-foreground" : "text-dim")}>{signed ? "signed" : agreed ? "measure agreed" : `draft · ${filled}/${rows.length}`}</span>
+    <section className="relative min-w-0 overflow-hidden rounded-2xl border border-line bg-card shadow-card xl:sticky xl:top-20" aria-label="Goal contract">
+      <div className="flex h-12 items-center justify-between border-b border-line px-5">
+        <span className="text-[15px] font-semibold tracking-tight">Goal contract</span>
+        <Badge tone={signed ? "good" : agreed ? "brand" : "neutral"}>{signed ? `Signed${goal?.agreedAt ? ` · ${shortDate(goal.agreedAt)}` : ""}` : agreed ? "Measure agreed" : `Draft · ${filled} of ${rows.length}`}</Badge>
       </div>
-      <div className="relative px-4 pb-3 pt-4">
-        <div className="label-mono">Buna × {cafe}</div>
-        <h2 className={cn("mt-1 text-xl tracking-tight", signed && "pr-28")}>{goal?.measureText && agreed ? goal.measureText : "The brief, filling in as you answer"}</h2>
-        {signed && (
-          <div className="pointer-events-none absolute right-4 top-3 rotate-[-6deg] border-2 border-crema px-2.5 py-1 text-center font-mono text-crema" aria-label={`Signed ${goal?.agreedAt ? shortDate(goal.agreedAt) : ""}`}>
-            <div className="text-[13px] font-medium uppercase tracking-[0.2em]">Signed</div>
-            <div className="text-[10px]">{goal?.agreedAt ? shortDate(goal.agreedAt) : ""}</div>
-          </div>
-        )}
+      <div className="relative px-5 pb-4 pt-4">
+        <div className="text-[13px] text-muted-foreground">Buna × {cafe}</div>
+        <h2 className="mt-1 text-xl tracking-tight">{goal?.measureText && agreed ? goal.measureText : "The brief, filling in as you answer"}</h2>
       </div>
       <dl className="divide-y divide-line border-y border-line">
         {rows.map((r) => (
-          <div key={r.key} className={cn("grid grid-cols-[5.75rem_1fr_auto] items-baseline gap-3 px-4 py-2 text-[13px]", !r.value && "text-dim")}>
-            <dt className="label-mono">{r.label}</dt>
+          <div key={r.key} className={cn("grid grid-cols-[5.75rem_1fr_auto] items-baseline gap-3 px-5 py-2.5 text-[13px]", !r.value && "text-muted-foreground")}>
+            <dt className="text-muted-foreground">{r.label}</dt>
             <dd lang={r.value && /[ሀ-፿]/.test(r.value) ? "am" : undefined} className="min-w-0">
-              {r.value ?? <span className="font-mono text-[11px]">{current === r.step ? "▍ in the chat now" : "waiting"}</span>}
+              {r.value ?? <span className="text-xs">{current === r.step ? "In the chat now" : "Waiting"}</span>}
             </dd>
             <span>{editable && r.value && r.edit && <EditStep to={r.edit} label={r.label.toLowerCase()} />}</span>
           </div>
         ))}
       </dl>
-      <div className="grid grid-cols-2 gap-4 px-4 py-4">
+      <div className="grid grid-cols-2 gap-4 px-5 py-4">
         <div>
-          <div className={cn("h-7 text-[15px] italic", agreed ? "text-foreground" : "text-dim")}>{agreed ? ownerName : ""}</div>
-          <div className="border-t border-line-strong pt-1 font-mono text-[10px] text-dim">Owner · {agreed && goal?.agreedAt ? `agreed ${shortDate(goal.agreedAt)}` : "not agreed yet"}</div>
+          <div className={cn("h-7 text-[15px] font-medium", agreed ? "text-foreground" : "text-muted-foreground")}>{agreed ? ownerName : ""}</div>
+          <div className="border-t border-line pt-1.5 text-xs text-muted-foreground">Owner · {agreed && goal?.agreedAt ? `agreed ${shortDate(goal.agreedAt)}` : "not agreed yet"}</div>
         </div>
         <div>
-          <div className={cn("h-7 text-[15px] italic", agreed ? "text-foreground" : "text-dim")}>{agreed ? "Buna" : ""}</div>
-          <div className="border-t border-line-strong pt-1 font-mono text-[10px] text-dim">Manager agent · reports daily</div>
+          <div className={cn("h-7 text-[15px] font-medium", agreed ? "text-foreground" : "text-muted-foreground")}>{agreed ? "Buna" : ""}</div>
+          <div className="border-t border-line pt-1.5 text-xs text-muted-foreground">Manager agent · reports daily</div>
         </div>
       </div>
     </section>
@@ -152,7 +146,7 @@ export default async function HirePage() {
         <div className="space-y-3">
           <Contract goal={goal} current={current} ownerName={user.name} cafe={business.name} editable={editable} planLine={planLine} />
           {state.kind === "active" ? (
-            <p className="font-mono text-[11px] text-dim">
+            <p className="text-xs text-muted-foreground">
               Changes to a signed brief go through your approval. Ask Buna in Telegram, or see{" "}
               <Link href="/app/goal" className="text-muted-foreground underline underline-offset-4 hover:text-foreground">
                 Goal &amp; plan
@@ -160,7 +154,7 @@ export default async function HirePage() {
               .
             </p>
           ) : (
-            <p className="font-mono text-[11px] text-dim">Edit any answer on the contract: the chat goes back to that step.</p>
+            <p className="text-xs text-muted-foreground">Edit any answer on the contract: the chat goes back to that step.</p>
           )}
         </div>
       </div>
