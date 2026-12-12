@@ -15,6 +15,8 @@ export type TickSummary = {
   scheduled: number;
   jobs: { ran: number; done: number; retried: number; dead: number };
   outbox: { sent: number; failed: number; uncertain: number };
+  /** The bot's webhook: "set" (just registered), "ok", "skipped" (no bot configured) or "error". */
+  telegram: string;
   errors: string[];
   ms: number;
 };
@@ -53,11 +55,18 @@ export async function runTick(opts: { maxMs?: number; workerId?: string } = {}):
     errors.push(`outbox: ${e instanceof Error ? e.message : String(e)}`);
     return { sent: 0, failed: 0, uncertain: 0 };
   });
+  // The deployment keeps its own Telegram webhook registered (its secret never leaves the server).
+  const telegram = await import("@/lib/telegram/setup")
+    .then((m) => m.ensureTelegramWebhook())
+    .catch((e) => {
+      errors.push(`telegram webhook: ${e instanceof Error ? e.message : String(e)}`);
+      return "error";
+    });
   // Reliability: webhook error spikes every tick, the SLOs once an hour.
   await import("@/lib/metrics")
     .then((m) => m.checkReliability())
     .catch((e) => errors.push(`reliability: ${e instanceof Error ? e.message : String(e)}`));
-  const summary = { recovered: stuck.length, businesses: businesses.length, scheduled, jobs, outbox, errors, ms: Date.now() - started };
+  const summary = { recovered: stuck.length, businesses: businesses.length, scheduled, jobs, outbox, telegram, errors, ms: Date.now() - started };
   await db.heartbeat.upsert({ where: { name: "tick" }, create: { name: "tick", at: new Date(), data: summary }, update: { at: new Date(), data: summary } }).catch(() => {});
   return summary;
 }

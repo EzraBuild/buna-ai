@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Vercel's build output (vercel build, locally or in the deploy job):
+    ".vercel/**",
     // Generated code and components vendored from the shadcn and Better Auth UI registries
     "src/generated/**",
     "src/components/ui/**",
