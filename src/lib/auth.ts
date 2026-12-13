@@ -6,6 +6,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { appUrl, env } from "@/lib/env";
+import { REQUESTED_PATH_HEADER, safeRedirectPath } from "@/lib/safe-redirect";
 
 function trustedOrigins(): string[] {
   const e = env();
@@ -40,12 +41,14 @@ export async function getSession() {
 }
 
 /** For server components and actions: the signed-in user, or a redirect to sign-in (saying so if the session expired). */
-export async function requireUser(redirectTo = "/app"): Promise<SessionUser> {
+export async function requireUser(redirectTo?: string): Promise<SessionUser> {
   const h = await headers();
   const session = await auth.api.getSession({ headers: h });
   if (!session) {
     const hadCookie = Boolean(getSessionCookie(h));
-    redirect(`/auth/sign-in?redirectTo=${encodeURIComponent(redirectTo)}${hadCookie ? "&expired=1" : ""}`);
+    // Back to the page that was asked for (the proxy passes it on), else the dashboard.
+    const back = safeRedirectPath(redirectTo ?? h.get(REQUESTED_PATH_HEADER));
+    redirect(`/auth/sign-in?redirectTo=${encodeURIComponent(back)}${hadCookie ? "&expired=1" : ""}`);
   }
   return session.user;
 }

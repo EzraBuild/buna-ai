@@ -30,7 +30,7 @@ export const SCENARIOS: Scenario[] = [
     description: "Instagram stops bringing anyone in during week 2: Buna should move offer posts to the platforms that redeem.",
     connected: ["INSTAGRAM"],
     events: [{ day: 7, kind: "platform_drop", platform: "INSTAGRAM" }],
-    expect: { replanAfterDay: 0, avoidsPlatform: "INSTAGRAM" },
+    expect: { replanAfterDay: 7, avoidsPlatform: "INSTAGRAM" },
   },
   {
     ...base,

@@ -10,6 +10,7 @@ if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_D
 // Local `prisma dev` (PGlite) serialises transactions; real Postgres in CI tests true concurrency.
 if (/localhost:5\d{4}/.test(process.env.DATABASE_URL ?? "") && !process.env.CI) process.env.DATABASE_POOL_MAX ||= "1";
 process.env.TOKEN_ENCRYPTION_KEY ||= randomBytes(32).toString("base64");
+process.env.BETTER_AUTH_SECRET ||= "test-only-secret-for-signing-links-xxxxxxxx";
 process.env.TELEGRAM_BOT_USERNAME = "buna_test_bot";
 process.env.TELEGRAM_WEBHOOK_SECRET = "test-webhook-secret";
 process.env.TICK_SECRET = "test-tick-secret";

@@ -4,6 +4,8 @@ import { Drawer } from "@/components/drawer";
 import { DataTable } from "@/components/data-table";
 import { shortDate, dayTimeLabel } from "@/lib/time";
 
+export const metadata = { title: "Quality" };
+
 type Summary = Record<string, { passed: number; failed: number; rubric?: number | null }>;
 
 export default async function Quality() {

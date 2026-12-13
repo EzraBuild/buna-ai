@@ -25,7 +25,7 @@ async function loadOwner(payload: Record<string, unknown>) {
 }
 
 /** The owner wrote to Buna. A reply to a customer comes first; everything else goes to the Manager. */
-export const jobOwnerMessage: JobHandler = async (payload) => {
+export const jobOwnerMessage: JobHandler = async (payload, job) => {
   const { business, member } = await loadOwner(payload);
   const chatId = String(payload.chatId);
   const text = String(payload.text);
@@ -71,17 +71,17 @@ export const jobOwnerMessage: JobHandler = async (payload) => {
   }
 
   const { handleOwnerText } = await import("@/lib/agents/manager/chat");
-  return handleOwnerText(business, member, chatId, text);
+  return handleOwnerText(business, member, chatId, text, `job:${job.id}`);
 };
 
-export const jobOwnerVoice: JobHandler = async (payload) => {
+export const jobOwnerVoice: JobHandler = async (payload, job) => {
   const { business, member } = await loadOwner(payload);
   const chatId = String(payload.chatId);
   const file = await downloadFile(String(payload.fileId));
   const out = await transcribeVoice({ businessId: business.id, audio: { data: file.data, mediaType: String(payload.mimeType ?? "audio/ogg") } });
   await sendMessage(chatId, `I heard: "${out.transcript}"${out.language !== "en" ? `\n(${out.englishSummary})` : ""}`);
   const { handleOwnerText } = await import("@/lib/agents/manager/chat");
-  return handleOwnerText(business, member, chatId, out.language === "en" ? out.transcript : `${out.transcript}\n[English: ${out.englishSummary}]`);
+  return handleOwnerText(business, member, chatId, out.language === "en" ? out.transcript : `${out.transcript}\n[English: ${out.englishSummary}]`, `job:${job.id}`);
 };
 
 export function formatMenuDraft(items: MenuItemDraft[]): string {

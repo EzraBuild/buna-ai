@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { requireOwner } from "@/lib/access";
-import { signState } from "@/lib/platforms/oauth-state";
+import { startOAuthState } from "@/lib/platforms/oauth-state";
 import { tiktokAuthorizeUrl } from "@/lib/platforms/tiktok";
 import { MissingConfigError } from "@/lib/env";
 
@@ -9,7 +9,7 @@ export async function GET(): Promise<Response> {
   const { business, user } = await requireOwner();
   let url: string;
   try {
-    url = tiktokAuthorizeUrl(signState({ businessId: business.id, userId: user.id, platform: "tiktok" }));
+    url = tiktokAuthorizeUrl(await startOAuthState({ businessId: business.id, userId: user.id, platform: "tiktok" }));
   } catch (e) {
     const msg = e instanceof MissingConfigError ? e.message : "Couldn't start the TikTok connection.";
     redirect(`/app/setup?error=${encodeURIComponent(msg)}#platforms`);

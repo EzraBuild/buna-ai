@@ -7,6 +7,8 @@ import { ReplyForm, RunButton } from "@/components/client";
 import { booking, closeConversation } from "../actions";
 import { dayTimeLabel, shortDate } from "@/lib/time";
 
+export const metadata = { title: "Customers" };
+
 /** Open customer conversations, the ones handed to the owner first. */
 function loadConversations(tdb: TenantDb, businessId: string) {
   return tdb.conversation.findMany({

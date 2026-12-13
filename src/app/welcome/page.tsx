@@ -11,11 +11,13 @@ import { createCafe, exploreDemo } from "./actions";
 
 export const metadata = { title: "Welcome" };
 
-export default async function Welcome({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+export default async function Welcome({ searchParams }: { searchParams: Promise<{ error?: string; new?: string }> }) {
   const user = await requireUser();
-  if (await getAccess()) redirect("/app");
-  const { error } = await searchParams;
-  const demo = await db.business.findFirst({ where: { isDemo: true } });
+  const { error, new: fresh } = await searchParams;
+  // Someone with a café goes to it, unless they asked to set up a new one (a demo viewer hiring Buna for real).
+  const access = await getAccess();
+  if (access && fresh !== "1") redirect("/app");
+  const demo = access ? null : await db.business.findFirst({ where: { isDemo: true } });
   return (
     <main className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <section className="relative hidden flex-col border-r border-line lg:flex">
@@ -47,6 +49,7 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
               {error === "nodemo" && <Notice tone="warn">The demo café isn&apos;t seeded on this deployment yet.</Notice>}
             </div>
             <form action={createCafe} className="relative mt-4 space-y-4 border border-line bg-card p-5">
+              {access && <input type="hidden" name="new" value="1" />}
               <Marks />
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[11px] text-dim">01</span>
@@ -66,6 +69,11 @@ export default async function Welcome({ searchParams }: { searchParams: Promise<
                 Create my café <ArrowRight className="size-4" aria-hidden />
               </button>
             </form>
+            {access && (
+              <a href="/app" className="mt-3 inline-block text-[13px] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+                Back to {access.business.name}
+              </a>
+            )}
             {demo && (
               <form action={exploreDemo} className="mt-3 border border-line p-5">
                 <span className="font-mono text-[11px] text-dim">02</span>
