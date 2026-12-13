@@ -16,17 +16,14 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: dark)", color: "#0c0c0d" },
-    { media: "(prefers-color-scheme: light)", color: "#f5f5f2" },
-  ],
+  themeColor: "#0c0c0d",
   width: "device-width",
   initialScale: 1,
 };
 
-/** Applies the saved theme before first paint, so there is no flash. Light is the default. */
+/** Applies the saved theme before first paint, so there is no flash. Dark is the default. */
 // Before first paint: light or dark, and the colour preset if one was picked (Setup → Appearance).
-const themeScript = `try{var d=document.documentElement,t=localStorage.getItem("buna-theme"),p=localStorage.getItem("buna-preset");d.classList.add(t==="dark"?"dark":"light");if(p)d.dataset.preset=p}catch(e){document.documentElement.classList.add("light")}`;
+const themeScript = `try{var d=document.documentElement,t=localStorage.getItem("buna-mode"),p=localStorage.getItem("buna-preset");d.classList.add(t==="light"?"light":"dark");if(p)d.dataset.preset=p}catch(e){document.documentElement.classList.add("dark")}`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   const e = env();
