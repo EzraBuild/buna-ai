@@ -12,7 +12,7 @@ The **scripted model** is a deterministic stand-in for Gemini so all three run i
 
 ## Tests
 
-**145 of 145 passed**.
+**151 of 151 passed** (CI on `main`, 13 December).
 
 The errors that must never happen:
 
@@ -41,7 +41,7 @@ The errors that must never happen:
 
 ## Integration suite (real Postgres)
 
-**18 of 18 passed**. Real connection pool, so the races in these tests are real.
+**19 of 19 passed** (CI on `main`, 13 December). Real connection pool, so the races in these tests are real.
 
 | Suite | Test | Result |
 | --- | --- | --- |
@@ -56,6 +56,7 @@ The errors that must never happen:
 | Codes | 100 customers claiming at once: no errors and no duplicates; double taps get the same code | ✅ |
 | Approvals | a double-tapped approval runs the action once | ✅ |
 | Approvals | an approval from a replaced plan can never run | ✅ |
+| Approvals racing a replan | an approved action either runs with its approval standing, or never runs; never both | ✅ |
 | Plans | two replans at once: one version is written, the other is dropped | ✅ |
 | Seed | is idempotent: running it twice changes nothing | ✅ |
 | A model that returns the wrong schema | is retried once with the errors, then the job fails visibly: dead letter, owner's board, developer alert | ✅ |
@@ -66,7 +67,7 @@ The errors that must never happen:
 
 ## Eval suite: scripted model
 
-Run 2026-12-12 with `scripted`. Prompt versions: plan `manager.plan@v5`, hiring `manager.hiring@v3`, ownerChat `manager.owner_chat@v2`, copy `copywriter.post@v4`, concierge `concierge.reply@v4`, judge `judge.rubric@v1`.
+Run 2026-12-12 with `scripted`, and again on 13 December with the same results. Prompt versions: plan `manager.plan@v5`, hiring `manager.hiring@v3`, ownerChat `manager.owner_chat@v2`, copy `copywriter.post@v4`, concierge `concierge.reply@v4`, judge `judge.rubric@v1`.
 
 | Agent | Cases passed | Failed | Rubric (1-5) |
 | --- | --- | --- | --- |
@@ -138,7 +139,7 @@ Not run yet: needs `GEMINI_API_KEY`. Run `npm run eval -- --live` and save `.eva
 
 ## Simulator
 
-Run 2026-12-12 (scripted model). Each scenario plays four weeks from Monday 4 January 2027 (Genna and Timket fall inside), with customers responding to offer posts at rates set per platform, time of day and offer type, and a scripted owner.
+Run 2026-12-12 (scripted model). Rerun on 13 December after the fixes from the live run: steady, instagram-drop, owner-rejects-discount, holiday-mid-goal, prompt-injection and sold-out passed again; the rerun stopped during platform-revoked because the machine ran short of memory. Each scenario plays four weeks from Monday 4 January 2027 (Genna and Timket fall inside), with customers responding to offer posts at rates set per platform, time of day and offer type, and a scripted owner.
 
 | Scenario | Result | Redeemed | Posts | Plans | Checks |
 | --- | --- | --- | --- | --- | --- |
