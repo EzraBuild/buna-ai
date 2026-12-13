@@ -5,7 +5,7 @@
  * unlinked so the live bot never messages them, the café's pending jobs are dropped, and it's
  * taken out of the scheduler's daily duties (setupCompletedAt is cleared: only the tick reads it).
  * Everything the month produced stays for the dashboard, and the bot, sign-in and approvals keep
- * working; link a real Telegram account from Setup to talk to it as the owner.
+ * working. Linking a real owner Telegram from Setup puts the café back on the scheduler.
  */
 import { config } from "dotenv";
 config({ path: ".env.local", quiet: true });

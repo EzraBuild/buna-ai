@@ -15,9 +15,12 @@ describe.skipIf(!hasDb)("Telegram linking", () => {
     const cafe = await makeCafe();
     const owner = await db.member.findFirstOrThrow({ where: { businessId: cafe.id, role: "OWNER" } });
     await db.member.update({ where: { id: owner.id }, data: { telegramUserId: null } });
+    await db.business.update({ where: { id: cafe.id }, data: { setupCompletedAt: null } });
     await handleUpdate(msg(777, `/start own_${owner.linkToken}`));
     expect((await db.member.findUniqueOrThrow({ where: { id: owner.id } })).telegramUserId).toBe("777");
     expect(tgRecorder().textsTo(777)[0]).toContain("linked as the owner");
+    // The linked owner's café joins the scheduler's daily duties.
+    expect((await db.business.findUniqueOrThrow({ where: { id: cafe.id } })).setupCompletedAt).not.toBeNull();
     // Someone else using the same link is refused.
     await handleUpdate(msg(888, `/start own_${owner.linkToken}`, 2));
     expect(tgRecorder().textsTo(888)[0]).toContain("already been used");
@@ -29,6 +32,16 @@ describe.skipIf(!hasDb)("Telegram linking", () => {
     const staff = await db.member.findFirstOrThrow({ where: { businessId: cafe.id, role: "STAFF" } });
     await handleUpdate(msg(999, `/start own_${staff.linkToken}`));
     expect(tgRecorder().textsTo(999)[0]).toContain("isn't valid");
+  });
+
+  it("linking staff doesn't put the café on the scheduler", async () => {
+    const cafe = await makeCafe();
+    const staff = await db.member.findFirstOrThrow({ where: { businessId: cafe.id, role: "STAFF" } });
+    await db.member.update({ where: { id: staff.id }, data: { telegramUserId: null } });
+    await db.business.update({ where: { id: cafe.id }, data: { setupCompletedAt: null } });
+    await handleUpdate(msg(999, `/start stf_${staff.linkToken}`));
+    expect((await db.member.findUniqueOrThrow({ where: { id: staff.id } })).telegramUserId).toBe("999");
+    expect((await db.business.findUniqueOrThrow({ where: { id: cafe.id } })).setupCompletedAt).toBeNull();
   });
 
   it("connects the channel only when a linked owner adds the bot as an admin who can post", async () => {
