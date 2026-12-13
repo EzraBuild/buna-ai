@@ -17,9 +17,9 @@ function subscribe(cb: () => void) {
   return () => obs.disconnect();
 }
 
-/** The current theme; "light" on the server (the default). */
+/** The current theme; "dark" on the server (the default). */
 export function useTheme(): Theme {
-  return useSyncExternalStore(subscribe, read, () => "light");
+  return useSyncExternalStore(subscribe, read, () => "dark");
 }
 
 export function setTheme(t: Theme) {
@@ -27,7 +27,7 @@ export function setTheme(t: Theme) {
   el.classList.remove("dark", "light");
   el.classList.add(t);
   try {
-    localStorage.setItem("buna-theme", t);
+    localStorage.setItem("buna-mode", t);
   } catch {}
 }
 
