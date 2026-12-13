@@ -306,3 +306,16 @@
     display: none;
   }
 }
+
+/* A faint dot grid on the right half of a number card, fading toward the middle so it never
+   sits under the figures. The card sets isolation:isolate; the field paints under its content. */
+.dot-field {
+  position: absolute;
+  inset: 0 0 0 50%;
+  z-index: -1;
+  pointer-events: none;
+  background-image: radial-gradient(color-mix(in oklab, var(--foreground) 16%, transparent) 1px, transparent 1.3px);
+  background-size: 8px 8px;
+  -webkit-mask-image: linear-gradient(to left, #000 10%, transparent 95%);
+  mask-image: linear-gradient(to left, #000 10%, transparent 95%);
+}

@@ -138,7 +138,8 @@ export const Chip = Badge;
 export function Stat({ label, value, hint, tone, children }: { label: ReactNode; value: ReactNode; hint?: ReactNode; tone?: "good" | "warn" | "bad"; children?: ReactNode }) {
   const color = tone === "good" ? "text-good" : tone === "warn" ? "text-warn" : tone === "bad" ? "text-bad" : "text-foreground";
   return (
-    <div className="relative min-w-0 border border-line bg-card p-5">
+    <div className="relative isolate min-w-0 border border-line bg-card p-5">
+      <span className="dot-field" aria-hidden />
       <Corners />
       <div className="label-mono">{label}</div>
       <div className={cn("mt-2 text-[28px] leading-none font-semibold tracking-tight", color)}>{value}</div>
