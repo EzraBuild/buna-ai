@@ -38,7 +38,8 @@ export default async function Quality() {
       <section aria-label="Live signals" className="relative grid grid-cols-2 border border-line bg-card xl:grid-cols-4">
         <Corners />
         {signals.map(([label, value, hint, warn], i) => (
-          <div key={label} className={`min-w-0 p-5 ${i % 2 ? "border-l border-line" : ""} ${i >= 2 ? "max-xl:border-t max-xl:border-line xl:border-l" : ""}`}>
+          <div key={label} className={`relative isolate min-w-0 p-5 ${i % 2 ? "border-l border-line" : ""} ${i >= 2 ? "max-xl:border-t max-xl:border-line xl:border-l" : ""}`}>
+            <span className="dot-field" aria-hidden />
             <div className="text-[13px] text-muted-foreground">{label}</div>
             <div className={`mt-1.5 text-[26px] font-semibold leading-none tracking-tight tabular-nums ${warn ? "text-warn" : ""}`}>{value}</div>
             {hint && <div className="mt-1.5 truncate text-[12px] text-muted-foreground">{hint}</div>}

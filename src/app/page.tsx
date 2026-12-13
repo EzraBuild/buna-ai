@@ -195,7 +195,19 @@ export default function Home() {
             <p className="mt-6 max-w-3xl text-[15px] leading-relaxed text-muted-foreground">
               You tell Buna what you want, like <span className="text-foreground">more people on weekday afternoons</span>. It agrees <span className="text-foreground">how success is measured</span>, writes its own plan and runs it across <span className="text-foreground">Facebook, Instagram, TikTok and Telegram</span>. Every offer comes with <span className="text-foreground">a one-time code</span>, so each customer is counted at your counter. Anything important waits for your OK in Telegram.
             </p>
-            <div className="relative mt-8">
+            <div className="mt-8 flex items-center gap-3">
+              <span className="font-mono text-[11px] text-crema">01</span>
+              <h3 className="text-[14px] font-medium">See it work</h3>
+              <span className="h-px flex-1 bg-line" aria-hidden />
+            </div>
+            <InkOrbitFeatures className="mt-6" />
+
+            <div className="mt-12 flex items-center gap-3">
+              <span className="font-mono text-[11px] text-crema">02</span>
+              <h3 className="text-[14px] font-medium">What you see every day</h3>
+              <span className="h-px flex-1 bg-line" aria-hidden />
+            </div>
+            <div className="relative mt-6">
               <Marks />
               <ProductDashboard />
             </div>
@@ -251,7 +263,6 @@ export default function Home() {
             <SectionHead id="team-h" title="The team" index={3} total={TOTAL} />
             <TwoTone lead="One Manager, five specialists." rest="Code checks every step." className="mt-6 max-w-2xl text-3xl leading-tight font-medium sm:text-4xl" />
             <p className="mt-4 max-w-3xl text-[15px] leading-relaxed text-muted-foreground">The agents choose what to do. Plain code checks the plan, the budget, the prices and your customers&apos; consent before anything reaches the outside world.</p>
-            <InkOrbitFeatures className="mt-10" />
             <ul className="relative mt-8 grid gap-px border border-line bg-line md:grid-cols-2 2xl:grid-cols-3">
               <Marks />
               {team.map((a) => (

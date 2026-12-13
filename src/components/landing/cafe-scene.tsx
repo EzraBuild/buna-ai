@@ -185,13 +185,19 @@ function statusFor(phase: Phase, count: number) {
   }
 }
 
-export function CafeScene({ className, autoPlay = false }: { className?: string; autoPlay?: boolean }) {
+/** One pour plus a short rest before the next, when it loops. */
+const CYCLE = 9400;
+
+export function CafeScene({ className, loop = true }: { className?: string; loop?: boolean }) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const reduced = useSyncExternalStore(subscribeMotion, () => window.matchMedia(QUERY).matches, () => false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [run, setRun] = useState(0);
   const [count, setCount] = useState(0);
   const timers = useRef<number[]>([]);
+  const box = useRef<HTMLDivElement>(null);
+  const [inView, setInView] = useState(false);
+  const [paused, setPaused] = useState(false);
 
   const start = useCallback(() => {
     timers.current.forEach((t) => window.clearTimeout(t));
@@ -217,12 +223,25 @@ export function CafeScene({ className, autoPlay = false }: { className?: string;
     return () => list.forEach((t) => window.clearTimeout(t));
   }, []);
 
-  // Runs once per mount; the cleanup makes it safe under StrictMode's mount, unmount, mount.
+  // Loops by itself while it's on screen; pauses off screen, when paused, or with reduced motion.
   useEffect(() => {
-    if (!autoPlay) return;
-    const t = window.setTimeout(start, 800);
-    return () => window.clearTimeout(t);
-  }, [autoPlay, start]);
+    const el = box.current;
+    if (!el || typeof IntersectionObserver !== "function") return;
+    const io = new IntersectionObserver(([e]) => setInView(e.isIntersecting), { threshold: 0.25 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  const looping = loop && !reduced && !paused && inView;
+  useEffect(() => {
+    if (!looping) return;
+    const first = window.setTimeout(start, 400);
+    const every = window.setInterval(start, CYCLE);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(every);
+    };
+  }, [looping, start]);
+  const auto = loop && !reduced;
 
   const at = ORDER.indexOf(phase);
   const reached = (ph: Phase) => at >= ORDER.indexOf(ph);
@@ -236,7 +255,7 @@ export function CafeScene({ className, autoPlay = false }: { className?: string;
   const doorId = `cafe-door-${uid}`;
 
   return (
-    <div className={className}>
+    <div className={className} ref={box}>
       <svg
         viewBox="0 0 560 440"
         className={`${s.scene} h-auto w-full`}
@@ -441,15 +460,16 @@ export function CafeScene({ className, autoPlay = false }: { className?: string;
       <div className="mt-2 flex items-center justify-between gap-3">
         <button
           type="button"
-          onClick={start}
-          disabled={running}
-          aria-label={running ? "Pouring" : phase === "done" ? "Pour again: replay how Buna brings in a customer" : "Pour: watch how Buna brings in a customer"}
+          onClick={auto ? () => setPaused((v) => !v) : start}
+          disabled={!auto && running}
+          aria-pressed={auto ? !paused : undefined}
+          aria-label={auto ? (paused ? "Play: loop how Buna brings in a customer" : "Pause the animation") : running ? "Pouring" : phase === "done" ? "Pour again: replay how Buna brings in a customer" : "Pour: watch how Buna brings in a customer"}
           className="inline-flex h-8 shrink-0 items-center gap-2 border border-border px-3 font-mono text-[11px] uppercase tracking-[0.1em] text-foreground transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--crema)] disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-foreground"
         >
           <span aria-hidden className="size-1.5 bg-current" />
-          {label}
+          {auto ? (paused ? "Play" : "Pause") : label}
         </button>
-        <p aria-live="polite" className="min-w-0 truncate text-right font-mono text-[11px] text-muted-foreground">
+        <p aria-live={auto && !paused ? "off" : "polite"} className="min-w-0 truncate text-right font-mono text-[11px] text-muted-foreground">
           {statusFor(phase, count)}
         </p>
       </div>

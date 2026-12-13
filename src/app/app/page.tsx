@@ -15,7 +15,8 @@ import { codeTotals, dailyRedemptions, goalBudget, goalTrend } from "./data";
 /** A stat tile: a label, one number, a line of context, and an optional trend. */
 function Tile({ label, value, unit, foot, href, trend, children }: { label: string; value: React.ReactNode; unit?: React.ReactNode; foot?: React.ReactNode; href?: string; trend?: React.ReactNode; children?: React.ReactNode }) {
   const body = (
-    <div className="relative flex h-full min-w-0 flex-col border border-line bg-card p-5 transition-colors group-hover:border-line-strong">
+    <div className="relative isolate flex h-full min-w-0 flex-col border border-line bg-card p-5 transition-colors group-hover:border-line-strong">
+      <span className="dot-field" aria-hidden />
       <Corners />
       <div className="flex items-center justify-between gap-2">
         <span className="text-[13px] font-medium text-muted-foreground">{label}</span>
