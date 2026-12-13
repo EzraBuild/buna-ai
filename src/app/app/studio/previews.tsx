@@ -11,7 +11,9 @@ type P = Pick<Post, "id" | "caption" | "language" | "platform" | "image" | "film
 const am = (t: string) => (/[ሀ-፿]/.test(t) ? "am" : undefined);
 
 function Img({ post, ratio }: { post: P; ratio: string }) {
-  if (!post.image) return <div className="grid place-items-center bg-secondary text-xs text-muted-foreground" style={{ aspectRatio: ratio }}>No image</div>;
+  // A skipped post never went out, and /api/images doesn't serve it.
+  if (!post.image || post.status === "SKIPPED")
+    return <div className="grid place-items-center bg-secondary text-xs text-muted-foreground" style={{ aspectRatio: ratio }}>{post.image ? "Not posted, so no image" : "No image"}</div>;
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={`/api/images/${post.id}.png`} alt="Post image rendered by the Designer" className="w-full object-cover" style={{ aspectRatio: ratio }} loading="lazy" />;
 }
