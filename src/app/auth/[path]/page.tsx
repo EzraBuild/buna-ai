@@ -37,7 +37,7 @@ export default async function AuthPage({ params, searchParams }: { params: Promi
           <Logo />
         </div>
         <div className="relative flex flex-1 items-center justify-center px-10">
-          <CafeScene autoPlay className="w-full max-w-[560px]" />
+          <CafeScene className="w-full max-w-[560px]" />
         </div>
         <div className="relative px-10 pb-10">
           <h2 className="text-4xl leading-[1.08] font-medium tracking-[-0.03em] text-balance">

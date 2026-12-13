@@ -7,7 +7,9 @@ import { ThemeToggle } from "@/components/theme";
 import { Drawer } from "@/components/drawer";
 import { Activity as ActivityIcon } from "lucide-react";
 import { ActivityFeed } from "./activity";
+import Link from "next/link";
 import { aiMode } from "@/lib/ai/run";
+import { computeForecast } from "@/lib/analytics/metrics";
 import { isSandbox } from "@/lib/telegram/sandbox";
 import { CommandPalette, type CommandEntity } from "./command";
 import { MobileTabs, Sidebar } from "./nav";
@@ -39,6 +41,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     tdb.customer.findMany({ where: { businessId: business.id, firstName: { not: null } }, orderBy: { createdAt: "desc" }, take: 20, select: { firstName: true } }),
     tdb.job.findFirst({ where: { finishedAt: { not: null } }, orderBy: { finishedAt: "desc" }, select: { finishedAt: true } }),
   ]);
+  // The goal at a glance in the sidebar: fresh numbers, so it always matches Today.
+  const forecast = activeGoal ? await computeForecast(business, activeGoal) : null;
+  const briefDay = p.hour < 19 ? "today" : "tomorrow";
   const mode = aiMode();
   const sandbox = isSandbox();
   const hiring = Boolean(hiringGoal) || !activeGoal;
@@ -66,6 +71,25 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           <span className="truncate text-[13px] font-medium max-lg:hidden">{business.name}</span>
         </div>
         <Sidebar sandbox={sandbox} hiring={hiring} waiting={approvals.length} />
+        {activeGoal?.target && forecast && (
+          <Link
+            href="/app/goal"
+            className="mx-3 mb-3 block border border-line bg-card p-3 text-[12px] transition-colors hover:border-foreground/40 max-lg:hidden [@media(max-height:760px)]:hidden"
+            aria-label={`Goal: ${forecast.progress} of ${activeGoal.target} customers. Open Goal and plan.`}
+          >
+            <span className="flex items-center justify-between text-muted-foreground">
+              <span>Goal</span>
+              <span>{activeGoal.deadline ? `by ${shortDate(activeGoal.deadline)}` : ""}</span>
+            </span>
+            <span className="mt-1 block text-[16px] font-semibold tabular-nums">
+              {forecast.progress} <span className="text-[12px] font-normal text-muted-foreground">of {activeGoal.target}</span>
+            </span>
+            <span className="mt-2 block h-1 bg-muted" aria-hidden>
+              <span className="block h-1 bg-crema" style={{ width: `${Math.min(100, Math.round((forecast.progress / activeGoal.target) * 100))}%` }} />
+            </span>
+            <span className="mt-2 block text-muted-foreground">Next brief {briefDay} at 7 pm</span>
+          </Link>
+        )}
         {modes.length > 0 && (
           <div className="hidden flex-wrap gap-1.5 border-t border-line px-3 py-3 lg:flex">
             {modes.map((m) => (
