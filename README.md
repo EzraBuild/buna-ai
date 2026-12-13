@@ -10,7 +10,7 @@ The full design is in [`docs/DESIGN.md`](docs/DESIGN.md), the visual design syst
 | --- | --- |
 | Live dashboard | **https://buna.justsee.me** (sign in with Google, then "Open the demo café" for a read-only tour) |
 | The café's bot | **https://t.me/buna_ai_bot** |
-| The demo channel | **<CHANNEL_LINK>** |
+| The demo channel | **https://t.me/buna_ai_channel** |
 
 **Claim and redeem a code (2 minutes, two phones):**
 
