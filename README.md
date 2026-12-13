@@ -4,6 +4,19 @@ Buna is hired by a café owner with a goal in plain words ("my afternoons are em
 
 The full design is in [`docs/DESIGN.md`](docs/DESIGN.md), the visual design system in [`docs/DESIGN_SYSTEM.md`](docs/DESIGN_SYSTEM.md), and screenshots of every screen in [`docs/screenshots/after/`](docs/screenshots/after/). How it stays correct under retries, races and failures (idempotency, money, security, LLM safety, outside APIs, observability, privacy, and the tests that prove each): [`docs/ENGINEERING.md`](docs/ENGINEERING.md). Status: [`docs/STATUS.md`](docs/STATUS.md). Eval results: [`docs/EVALS.md`](docs/EVALS.md).
 
+<table>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/live/landing.jpg"><img src="docs/screenshots/live/landing.jpg" alt="Buna's landing page: Give Buna a goal. Get customers through the door."></a><br><sub><b>Landing page.</b> What Buna does, how it works, and the guardrails.</sub></td>
+    <td width="50%"><a href="docs/screenshots/live/today.jpg"><img src="docs/screenshots/live/today.jpg" alt="The Today dashboard: goal progress 90 of 90, customers this week, codes claimed and redeemed, discount budget, and progress toward the goal with a forecast"></a><br><sub><b>Today.</b> Goal progress, the forecast against the target, and anything that needs the owner.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/live/goal.jpg"><img src="docs/screenshots/live/goal.jpg" alt="Goal and plan: the Manager's 14-day plan with its hypothesis, and checkpoints of expected against actual customers"></a><br><sub><b>Goal &amp; plan.</b> The Manager's 14-day plan, its hypothesis, and the checkpoints that trigger a replan.</sub></td>
+    <td width="50%"><a href="docs/screenshots/live/studio.jpg"><img src="docs/screenshots/live/studio.jpg" alt="Post studio: Telegram posts as they appeared in the channel, with status, prices filled in by code, and a Get my code button"></a><br><sub><b>Post studio.</b> Every post as it appears in the channel, with prices filled in by code.</sub></td>
+  </tr>
+</table>
+
+<sub>Screenshots from the live demo, 13 December.</sub>
+
 ## Try it
 
 | | |
