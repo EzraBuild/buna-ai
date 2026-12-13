@@ -118,6 +118,10 @@ async function linkMember(param: string, msg: TgMessage): Promise<void> {
     data: { telegramUserId: tgId, telegramName: from.first_name ?? from.username ?? null, linkedAt: new Date() },
   });
   await setChatContext(tgId, member.businessId, member.role === "OWNER" ? "owner" : "staff");
+  if (member.role === "OWNER" && !member.business.setupCompletedAt) {
+    // With the owner reachable for approvals and the brief, the café joins the scheduler's daily duties.
+    await db.business.update({ where: { id: member.businessId }, data: { setupCompletedAt: new Date() } });
+  }
   // Owners get their own command menu in this chat.
   if (member.role === "OWNER") {
     await tg("setMyCommands", {
