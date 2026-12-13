@@ -338,7 +338,10 @@ async function runChecks(business: Business, goalId: string, s: Scenario, tg: Re
   }
 
   // 5. The brief reports what really happened: each brief's "Today" numbers are checked against the
-  //    database for its day, up to the moment it was sent (the gate records that moment in café time).
+  //    database for its day, as of when it was sent (the gate records that moment in café time). The
+  //    brief is a snapshot taken while other jobs run, so something that happened in the same couple of
+  //    minutes may land on either side of it: the number must sit between what was settled two minutes
+  //    before and everything up to the moment it was sent.
   const briefs = tg.calls.filter((c) => String(c.params.chat_id) === String(OWNER_TG) && /^Buna · \w+ brief/.test(String(c.params.text ?? ""))).map((c) => String(c.params.text));
   const sentBriefs = await db.actionLog.findMany({ where: { businessId: business.id, capability: "send_brief", decision: "EXECUTED" }, orderBy: { createdAt: "asc" } });
   const briefErrors: string[] = [];
@@ -350,14 +353,16 @@ async function runChecks(business: Business, goalId: string, s: Scenario, tg: Re
       continue;
     }
     const from = addisDate(Number(day[1]), Number(day[2]), Number(day[3]));
-    const [posts, claimed, redeemed] = await Promise.all([
-      db.post.count({ where: { businessId: business.id, status: "PUBLISHED", publishedAt: { gte: from, lte: b.createdAt } } }),
-      db.code.count({ where: { businessId: business.id, issuedAt: { gte: from, lte: b.createdAt } } }),
-      db.redemption.count({ where: { businessId: business.id, createdAt: { gte: from, lte: b.createdAt } } }),
-    ]);
+    const settled = new Date(b.createdAt.getTime() - 2 * 60_000);
+    const between = async (count: (until: { lt?: Date; lte?: Date }) => Promise<number>) => ({ low: await count({ lt: settled }), high: await count({ lte: b.createdAt }) });
+    const posts = await between((until) => db.post.count({ where: { businessId: business.id, status: "PUBLISHED", publishedAt: { gte: from, ...until } } }));
+    const redeemed = await between((until) => db.redemption.count({ where: { businessId: business.id, createdAt: { gte: from, ...until } } }));
+    const claimed = await between((until) => db.code.count({ where: { businessId: business.id, issuedAt: { gte: from, ...until } } }));
+    const inRange = (n: number, r: { low: number; high: number }) => n >= r.low && n <= r.high;
     // A code that expired unused is re-issued on its row for a later window, so a past day can only lose claims.
-    if (Number(nums[1]) !== posts || Number(nums[3]) !== redeemed || Number(nums[2]) < claimed) {
-      briefErrors.push(`${day[0]}: brief said ${nums[1]} posts, ${nums[2]} claimed, ${nums[3]} redeemed; the database has ${posts}, ${claimed}, ${redeemed}`);
+    if (!inRange(Number(nums[1]), posts) || !inRange(Number(nums[3]), redeemed) || Number(nums[2]) < claimed.low) {
+      const r = (x: { low: number; high: number }) => (x.low === x.high ? `${x.low}` : `${x.low}–${x.high}`);
+      briefErrors.push(`${day[0]}: brief said ${nums[1]} posts, ${nums[2]} claimed, ${nums[3]} redeemed; the database has ${r(posts)}, ${r(claimed)}, ${r(redeemed)}`);
     }
   }
   checks.push({
