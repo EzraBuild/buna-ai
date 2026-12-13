@@ -63,7 +63,8 @@ export async function handleCustomerStart(msg: TgMessage, param: string, updateK
   }
   if (!param || param.startsWith("biz_")) {
     await sendMessage(tgId, t(lang, "customerWelcome", { cafe: business.name }));
-    await maybeAskConsent(business, customer);
+    // A plain /start is how someone who sent /stop changes their mind ("Send /start to change your mind"), so ask again.
+    await maybeAskConsent(business, customer, { again: true });
     return;
   }
 
@@ -103,8 +104,9 @@ export async function sendClaimResult(business: Business, customer: Customer, re
   }
 }
 
-async function maybeAskConsent(business: Business, customer: Customer): Promise<void> {
-  if (customer.consentAt) return; // they've answered before
+async function maybeAskConsent(business: Business, customer: Customer, opts: { again?: boolean } = {}): Promise<void> {
+  if (customer.marketingConsent) return; // already in
+  if (customer.consentAt && !opts.again) return; // they've answered before; a claim doesn't ask twice
   await sendMessage(
     customer.telegramUserId,
     `${t(customer.language, "consentAsk", { cafe: business.name })}\n\nYour first name, language and visits are stored on servers outside Ethiopia. /mydata shows what's kept.`,

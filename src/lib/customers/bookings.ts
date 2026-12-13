@@ -45,12 +45,16 @@ export async function createBookingRequest(business: Business, customerId: strin
   return { bookingId: booking.id };
 }
 
-export async function decideBooking(business: Business, bookingId: string, confirm: boolean): Promise<string> {
+export async function decideBooking(business: Business, bookingId: string, confirm: boolean): Promise<{ ok: boolean; message: string }> {
   const booking = await db.booking.findUnique({ where: { id: bookingId }, include: { customer: true } });
-  if (!booking || booking.businessId !== business.id) return "That booking isn't available.";
-  if (booking.status !== "REQUESTED") return `Already ${booking.status.toLowerCase()}.`;
-  await db.booking.update({ where: { id: booking.id }, data: { status: confirm ? "CONFIRMED" : "DECLINED" } });
+  if (!booking || booking.businessId !== business.id) return { ok: false, message: "That booking isn't available." };
+  // One conditional update: a double tap (or the dashboard and Telegram at once) decides it once, and only once is the customer told.
+  const { count } = await db.booking.updateMany({ where: { id: booking.id, status: "REQUESTED" }, data: { status: confirm ? "CONFIRMED" : "DECLINED" } });
+  if (count === 0) {
+    const now = await db.booking.findUnique({ where: { id: booking.id }, select: { status: true } });
+    return { ok: false, message: `Already ${(now?.status ?? booking.status).toLowerCase()}.` };
+  }
   const when = `${shortDate(booking.startsAt)}, ${dayTimeLabel(booking.startsAt)}`;
   await sendMessage(booking.customer.telegramUserId, t(booking.customer.language, confirm ? "bookingConfirmed" : "bookingDeclined", { cafe: business.name, party: booking.partySize, when }));
-  return confirm ? `Confirmed ${booking.name}'s booking. I've told them.` : `Declined. I've told ${booking.name}.`;
+  return { ok: true, message: confirm ? `Confirmed ${booking.name}'s booking. I've told them.` : `Declined. I've told ${booking.name}.` };
 }

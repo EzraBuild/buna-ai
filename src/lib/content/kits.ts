@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import type { Business } from "@/generated/prisma/client";
 import { appUrl } from "@/lib/env";
+import { postImageUrl } from "@/lib/content/image-url";
 import { ownerChatIds, notifyOwner } from "@/lib/notify";
 import { renderPng, type ImageSpec } from "@/lib/content/render";
 import { sendPhoto, sendMessage } from "@/lib/telegram/api";
@@ -11,7 +12,7 @@ import { sendPhoto, sendMessage } from "@/lib/telegram/api";
  */
 export async function makeKit(business: Business, postId: string, reason: string): Promise<void> {
   const post = await db.post.update({ where: { id: postId }, data: { status: "KIT" } });
-  const kit = await db.postKit.create({ data: { businessId: business.id, postId, reason, caption: post.caption, imageUrl: `${appUrl()}/api/images/${post.id}.png` } });
+  const kit = await db.postKit.create({ data: { businessId: business.id, postId, reason, caption: post.caption, imageUrl: postImageUrl(post.id, "png") } });
   const label = (p: string) => (p === "TIKTOK" ? "TikTok" : p.charAt(0) + p.slice(1).toLowerCase());
   const name = label(post.platform);
   const { addisParts, clockLabel } = await import("@/lib/time");

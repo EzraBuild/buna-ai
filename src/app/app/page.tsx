@@ -12,6 +12,8 @@ import { addisParts, addisStartOfDay, businessNow, dayTimeLabel, shortDate, week
 import { birr } from "@/lib/money";
 import { codeTotals, dailyRedemptions, goalBudget, goalTrend } from "./data";
 
+export const metadata = { title: "Today" };
+
 /** A stat tile: a label, one number, a line of context, and an optional trend. */
 function Tile({ label, value, unit, foot, href, trend, children }: { label: string; value: React.ReactNode; unit?: React.ReactNode; foot?: React.ReactNode; href?: string; trend?: React.ReactNode; children?: React.ReactNode }) {
   const body = (

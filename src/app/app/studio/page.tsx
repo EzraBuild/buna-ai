@@ -7,10 +7,17 @@ import { postDecision } from "../actions";
 import { businessNow, dayTimeLabel, shortDate } from "@/lib/time";
 import type { Post } from "@/generated/prisma/client";
 
+export const metadata = { title: "Post studio" };
+
 const platformName = (p: string) => (p === "TIKTOK" ? "TikTok" : p.charAt(0) + p.slice(1).toLowerCase());
 const tone = (s: string) => (s === "PUBLISHED" ? "good" : s === "PENDING_APPROVAL" ? "warn" : s === "FAILED" || s === "PAUSED" ? "bad" : s === "KIT" ? "info" : "neutral");
 
-function Group({ posts, canEdit, names }: { posts: Post[]; canEdit: boolean; names: { page: string; handle: string; channel: string } }) {
+/** What happens to a post waiting for the owner, at the café's autonomy level (see jobPublishPost). */
+function waitingNote(level: number): string {
+  return level >= 2 ? "Waiting for your OK. At level 2 it goes out on time unless you edit or skip it." : "Waiting for your OK. It goes out only after you approve it.";
+}
+
+function Group({ posts, canEdit, names, level }: { posts: Post[]; canEdit: boolean; names: { page: string; handle: string; channel: string }; level: number }) {
   const first = posts[0];
   const pending = posts.some((p) => p.status === "PENDING_APPROVAL");
   const order = ["TELEGRAM", "FACEBOOK", "INSTAGRAM", "TIKTOK"];
@@ -26,7 +33,7 @@ function Group({ posts, canEdit, names }: { posts: Post[]; canEdit: boolean; nam
           {first.edited && <Badge tone="info">edited by you</Badge>}
         </span>
       }
-      description={pending ? "Waiting for your OK. At level 2 it goes out on time unless you edit or skip it." : undefined}
+      description={pending ? waitingNote(level) : undefined}
       action={
         pending && (
           <span className="flex flex-wrap items-start gap-2">
@@ -116,13 +123,13 @@ export default async function Studio() {
       {upcoming.length > 0 && <h2 className="label-mono">Upcoming · {upcoming.length}</h2>}
       <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
       {upcoming.map((g) => (
-        <Group key={g[0].groupId} posts={g} canEdit={canEdit} names={names} />
+        <Group key={g[0].groupId} posts={g} canEdit={canEdit} names={names} level={business.autonomyLevel} />
       ))}
       </div>
       {done.length > 0 && <h2 className="label-mono pt-2">Recent · {done.length > 12 ? "latest 12" : done.length}</h2>}
       <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
       {done.slice(0, 12).map((g) => (
-        <Group key={g[0].groupId} posts={g} canEdit={canEdit} names={names} />
+        <Group key={g[0].groupId} posts={g} canEdit={canEdit} names={names} level={business.autonomyLevel} />
       ))}
       </div>
     </div>

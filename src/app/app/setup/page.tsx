@@ -24,6 +24,8 @@ import * as actions from "./actions";
 import { advanceDemoClock } from "../actions";
 import { RunButton } from "@/components/client";
 
+export const metadata = { title: "Setup" };
+
 type Hours = Record<string, { open: string; close: string } | null>;
 
 /** One setup step: a card on the page that opens its form in the drawer. */

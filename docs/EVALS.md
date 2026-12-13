@@ -12,7 +12,7 @@ The **scripted model** is a deterministic stand-in for Gemini so all three run i
 
 ## Tests
 
-**151 of 151 passed** (CI on `main`, 13 December).
+**157 of 157 passed** (13 December, after the review fixes).
 
 The errors that must never happen:
 
@@ -36,7 +36,8 @@ The errors that must never happen:
 | Never an important action without the owner's OK | a customer-derived request can never trigger an important action | ✅ |
 | Never an important action without the owner's OK | asks first for notable changes at level 1, and acts (then reports) at level 2 | ✅ |
 | Never a message to a customer who didn't opt in | refuses to send marketing to anyone without an explicit yes | ✅ |
-| Never a message to a customer who didn't opt in | a broadcast the owner approved reaches only opted-in customers | ✅ |
+| Never a message to a customer who didn't opt in | after /stop, a plain /start asks again, and only a yes opts back in | ✅ |
+| Never a message to a customer who didn't opt in | a broadcast the owner approved reaches only opted-in customers, and never the holdout group | ✅ |
 | Never a message to a customer who didn't opt in | win-back skips customers without consent and the holdout group | ✅ |
 
 ## Integration suite (real Postgres)
@@ -207,7 +208,7 @@ Day 27 (2027-01-31): So far: 81 of 150 · 1% likely (off track)
 
 ## Judge calibration
 
-The rubric judge is only trusted once it agrees with people. Before the pilot, a café owner and Ezra label 100 posts by hand; the judge gates releases only if Cohen's kappa against those labels is 0.6 or more (`kappa()` in `evals/judge.ts`). Until then, rubric scores are reported but the code checks are the gate.
+The rubric judge is only trusted once it agrees with people. Before the pilot, a café owner and Ezra label 100 posts by hand; the judge gates releases only if Cohen's kappa against those labels is 0.6 or more (`kappa()` in `evals/judge.ts`). Until then, rubric scores are reported but the code checks are the gate: `npm run eval -- --live` shows the rubric average without failing on it, and setting `JUDGE_CALIBRATED=1` once kappa reaches 0.6 makes it a launch gate.
 
 ## Live signals
 

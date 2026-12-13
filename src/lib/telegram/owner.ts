@@ -56,7 +56,7 @@ export async function handleOwnerMessage(business: Business, member: Member, msg
 /** Returns true if the callback was an owner action and has been handled. */
 export async function handleOwnerCallback(business: Business, member: Member, cb: TgCallback, data: string, updateKey: string): Promise<boolean> {
   const [kind] = data.split(":");
-  const ownerKinds = new Set(["ap", "post", "bk", "rv", "hr", "lvl", "kit", "mi", "plan", "goal", "gr"]);
+  const ownerKinds = new Set(["ap", "post", "bk", "rv", "hr", "lvl", "kit", "mi", "goal", "gr"]);
   if (!ownerKinds.has(kind)) return false;
   await enqueue({
     type: "owner.callback",

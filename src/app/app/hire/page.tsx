@@ -11,7 +11,12 @@ import { EditStep, HireChat, type Entry, type HireState } from "./hire-chat";
 import { STEPS, type StepKey } from "./steps";
 import type { Goal } from "@/generated/prisma/client";
 
-export const metadata = { title: "Hire Buna" };
+/** "Hire Buna" while hiring, "The brief" once the goal is running (the same as the page's own title). */
+export async function generateMetadata() {
+  const { business, tdb } = await requireAccess();
+  const active = await tdb.goal.findFirst({ where: { businessId: business.id, status: "ACTIVE" }, select: { id: true } });
+  return { title: active ? "The brief" : "Hire Buna" };
+}
 
 type Row = { key: string; label: string; value: string | null; step: StepKey; edit?: "JOB" | "WHY" | "MEASURE" | "BASELINE" };
 

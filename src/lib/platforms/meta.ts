@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import type { Business, Post } from "@/generated/prisma/client";
 import { env, requireEnv, appUrl } from "@/lib/env";
 import { currentKeyVersion, decrypt, encrypt } from "@/lib/crypto";
+import { postImageUrl } from "@/lib/content/image-url";
 import type { RecentPost } from "@/lib/platforms/audience";
 
 /**
@@ -124,7 +125,8 @@ async function account(businessId: string, platform: "FACEBOOK" | "INSTAGRAM") {
 }
 
 export function publicImageUrl(postId: string, ext: "jpg" | "png"): string {
-  return `${appUrl()}/api/images/${postId}.${ext}`;
+  // Signed: Meta pulls the image while the post is still APPROVED (not yet public).
+  return postImageUrl(postId, ext);
 }
 
 export async function publishFacebook(business: Business, post: Post): Promise<{ externalId: string; url: string | null }> {

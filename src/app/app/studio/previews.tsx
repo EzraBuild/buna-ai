@@ -1,13 +1,21 @@
 import { Bookmark, Heart, MessageCircle, Music2, Send, Share2, ThumbsUp } from "lucide-react";
 import { BeanMark } from "@/components/brand";
 import type { Post } from "@/generated/prisma/client";
+import { postImagePath } from "@/lib/content/image-url";
+import { addisParts } from "@/lib/time";
+
+/** The post's time as Telegram shows it (24-hour, café time). */
+const hhmm = (d: Date) => {
+  const p = addisParts(d);
+  return `${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
+};
 
 /**
  * Realistic previews of how each platform shows the post. They are faithful approximations
  * (layout, crop, caption truncation), drawn in Buna's own components, not the platforms' code.
  */
 
-type P = Pick<Post, "id" | "caption" | "language" | "platform" | "image" | "filmingBrief"> & { status?: string };
+type P = Pick<Post, "id" | "caption" | "language" | "platform" | "image" | "filmingBrief" | "scheduledAt"> & { status?: string };
 const am = (t: string) => (/[ሀ-፿]/.test(t) ? "am" : undefined);
 
 function Img({ post, ratio }: { post: P; ratio: string }) {
@@ -15,7 +23,7 @@ function Img({ post, ratio }: { post: P; ratio: string }) {
   if (!post.image || post.status === "SKIPPED")
     return <div className="grid place-items-center bg-secondary text-xs text-muted-foreground" style={{ aspectRatio: ratio }}>{post.image ? "Not posted, so no image" : "No image"}</div>;
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={`/api/images/${post.id}.png`} alt="Post image rendered by the Designer" className="w-full object-cover" style={{ aspectRatio: ratio }} loading="lazy" />;
+  return <img src={postImagePath(post.id, "png")} alt="Post image rendered by the Designer" className="w-full object-cover" style={{ aspectRatio: ratio }} loading="lazy" />;
 }
 
 function Caption({ text, lines = 4, className = "" }: { text: string; lines?: number; className?: string }) {
@@ -99,7 +107,7 @@ export function TelegramPreview({ post, channel }: { post: P; channel: string })
       <div className="max-w-[95%] overflow-hidden rounded-[14px] rounded-bl-[4px] border border-line bg-card">
         <Img post={post} ratio="4 / 5" />
         <Caption text={post.caption} lines={8} className="px-3 pt-2 text-[13px] leading-snug text-card-foreground" />
-        <div className="px-3 pb-1.5 text-right text-[10px] text-muted-foreground">👁 · 12:00</div>
+        <div className="px-3 pb-1.5 text-right text-[10px] text-muted-foreground">{hhmm(post.scheduledAt)}</div>
       </div>
       {offer && <div className="mt-1 max-w-[95%] rounded-[8px] border border-line bg-card py-1.5 text-center text-[13px] font-medium text-info">{post.language === "am" ? "ኮዴን ስጠኝ" : "Get my code"}</div>}
     </figure>

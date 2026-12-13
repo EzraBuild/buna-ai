@@ -9,7 +9,7 @@ import type { MenuItemDraft } from "@/lib/agents/reader";
 
 function Result({ state }: { state: ActionResult | null }) {
   if (!state) return null;
-  return state.ok ? (state.message ? <p className="text-sm text-emerald-700">{state.message}</p> : null) : <p className="text-sm text-red-700">{state.error}</p>;
+  return state.ok ? (state.message ? <p className="text-sm text-good">{state.message}</p> : null) : <p className="text-sm text-bad">{state.error}</p>;
 }
 
 function Form({
@@ -58,7 +58,7 @@ export function ActionButton({ run, label, confirm, className, disabled }: { run
       >
         {pending ? "…" : label}
       </button>
-      {error && <span className="text-xs text-red-700">{error}</span>}
+      {error && <span className="text-xs text-bad">{error}</span>}
     </span>
   );
 }
@@ -235,19 +235,19 @@ export function ImportReview({ importId, items: initial, disabled }: { importId:
       <div className="space-y-2">
         {items.map((it, i) => (
           <div key={i} className="grid grid-cols-12 items-center gap-2 rounded-lg border border-border p-2 text-sm">
-            <input className={`${inputClass} col-span-12 sm:col-span-4 ${it.unclear.includes("name") ? "border-amber-400 bg-amber-50" : ""}`} value={it.name} onChange={(e) => update(i, { name: e.target.value })} />
+            <input className={`${inputClass} col-span-12 sm:col-span-4 ${it.unclear.includes("name") ? "border-warn bg-warn/10" : ""}`} value={it.name} onChange={(e) => update(i, { name: e.target.value })} />
             <input className={`${inputClass} col-span-6 sm:col-span-3`} value={it.nameAm ?? ""} placeholder="ስም (optional)" onChange={(e) => update(i, { nameAm: e.target.value || null })} />
             <input
               type="number"
-              className={`${inputClass} col-span-3 sm:col-span-2 ${it.unclear.includes("price") ? "border-amber-400 bg-amber-50" : ""}`}
+              className={`${inputClass} col-span-3 sm:col-span-2 ${it.unclear.includes("price") ? "border-warn bg-warn/10" : ""}`}
               value={it.priceBirr ?? ""}
               placeholder="birr"
               onChange={(e) => update(i, { priceBirr: e.target.value === "" ? null : Number(e.target.value) })}
             />
-            <label className={`col-span-2 flex items-center gap-1 text-xs ${it.unclear.includes("fasting") ? "text-amber-700" : "text-muted-foreground"}`}>
+            <label className={`col-span-2 flex items-center gap-1 text-xs ${it.unclear.includes("fasting") ? "text-warn" : "text-muted-foreground"}`}>
               <input type="checkbox" checked={it.fastingFriendly} onChange={(e) => update(i, { fastingFriendly: e.target.checked })} /> fasting
             </label>
-            <button type="button" className="col-span-1 text-xs text-red-700" onClick={() => setItems((xs) => xs.filter((_, j) => j !== i))}>
+            <button type="button" className="col-span-1 text-xs text-bad" onClick={() => setItems((xs) => xs.filter((_, j) => j !== i))}>
               ✕
             </button>
           </div>
@@ -296,7 +296,8 @@ export function MenuItemForm({ item, disabled }: { item?: MenuRow; disabled: boo
         <button className={buttonClass.small} disabled={disabled || pending}>{pending ? "…" : item?.id ? "Save" : "Add"}</button>
         {item?.id && <ActionButton run={() => actions.deleteMenuItem(item.id!)} label="✕" confirm={`Delete ${item.name}?`} disabled={disabled} />}
       </div>
-      {state && !state.ok && <p className="col-span-12 text-xs text-red-700">{state.error}</p>}
+      {state && !state.ok && <p className="col-span-12 text-xs text-bad">{state.error}</p>}
+      {state?.ok && state.message && <p className="col-span-12 text-xs text-good">{state.message}</p>}
     </form>
   );
 }

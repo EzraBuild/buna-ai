@@ -41,21 +41,28 @@ export async function handleRsvpCallback(business: Business, customer: Customer,
   const size = Number(sizeText);
   const ev = await db.event.findUnique({ where: { id: eventId } });
   if (!ev || ev.businessId !== business.id || !Number.isInteger(size) || size < 1 || size > 10) return;
-  const taken = await seatsTaken(ev.id);
-  const existing = await db.rsvp.findUnique({ where: { eventId_customerId: { eventId, customerId: customer.id } } });
-  const already = existing && existing.status !== "DECLINED" && existing.status !== "CANCELLED" ? existing.partySize : 0;
-  if (taken - already + size > ev.capacity) {
-    await sendMessage(customer.telegramUserId, `Sorry, there are only ${Math.max(0, ev.capacity - taken + already)} places left.`);
+  // Capacity is checked and the seat taken under a lock on the event, so two people tapping at once can't overbook it.
+  const outcome = await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM events WHERE id = ${ev.id} FOR UPDATE`;
+    const agg = await tx.rsvp.aggregate({ where: { eventId, status: { in: ["REQUESTED", "CONFIRMED"] } }, _sum: { partySize: true } });
+    const taken = agg._sum.partySize ?? 0;
+    const existing = await tx.rsvp.findUnique({ where: { eventId_customerId: { eventId, customerId: customer.id } } });
+    const already = existing && existing.status !== "DECLINED" && existing.status !== "CANCELLED" ? existing.partySize : 0;
+    if (taken - already + size > ev.capacity) return { full: true as const, left: Math.max(0, ev.capacity - taken + already) };
+    const rsvp = await tx.rsvp.upsert({
+      where: { eventId_customerId: { eventId, customerId: customer.id } },
+      create: { businessId: business.id, eventId, customerId: customer.id, partySize: size },
+      update: { partySize: size, status: "REQUESTED" },
+    });
+    return { full: false as const, rsvp, takenAfter: taken - already + size };
+  });
+  if (outcome.full) {
+    await sendMessage(customer.telegramUserId, `Sorry, there are only ${outcome.left} places left.`);
     return;
   }
-  const rsvp = await db.rsvp.upsert({
-    where: { eventId_customerId: { eventId, customerId: customer.id } },
-    create: { businessId: business.id, eventId, customerId: customer.id, partySize: size },
-    update: { partySize: size, status: "REQUESTED" },
-  });
   await sendMessage(customer.telegramUserId, `Thanks! I've asked ${business.name} to confirm ${size} for ${ev.title}. I'll tell you as soon as they do.`);
-  await notifyOwner(business.id, `RSVP for ${ev.title}: ${customer.firstName ?? "A customer"}, ${size} ${size === 1 ? "person" : "people"}.\n${taken - already + size} of ${ev.capacity} places taken.`, {
-    keyboard: { inline_keyboard: [[{ text: "Confirm", callback_data: `rv:${rsvp.id}:y`, style: "success" }, { text: "Decline", callback_data: `rv:${rsvp.id}:n` }]] },
+  await notifyOwner(business.id, `RSVP for ${ev.title}: ${customer.firstName ?? "A customer"}, ${size} ${size === 1 ? "person" : "people"}.\n${outcome.takenAfter} of ${ev.capacity} places taken.`, {
+    keyboard: { inline_keyboard: [[{ text: "Confirm", callback_data: `rv:${outcome.rsvp.id}:y`, style: "success" }, { text: "Decline", callback_data: `rv:${outcome.rsvp.id}:n` }]] },
     kind: "rsvp",
   });
 }

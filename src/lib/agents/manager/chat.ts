@@ -79,12 +79,13 @@ async function classify(business: Business, text: string) {
   return { output, goal };
 }
 
-export async function handleOwnerText(business: Business, member: Member, chatId: string, text: string) {
+/** `messageKey` names the owner's message (its job), so a retried job replays the same redemption answer. */
+export async function handleOwnerText(business: Business, member: Member, chatId: string, text: string, messageKey: string) {
   const trimmed = text.trim();
 
   // An owner at the counter can redeem codes too.
   if (trimmed.length <= 8 && normalizeCode(trimmed)) {
-    await sendMessage(chatId, await staffRedeem(business, member, trimmed, `owner:${chatId}:${Date.now()}`));
+    await sendMessage(chatId, await staffRedeem(business, member, trimmed, `owner:${messageKey}`));
     return { redeemed: true };
   }
 

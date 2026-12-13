@@ -21,6 +21,15 @@ function fail(e: unknown): ActionResult {
   return { ok: false, error: e instanceof Error ? e.message : String(e) };
 }
 
+/** Every action answers with a result the form can show, never an error screen (a viewer, a bad id, a race). */
+async function attempt(run: () => Promise<ActionResult>): Promise<ActionResult> {
+  try {
+    return await run();
+  } catch (e) {
+    return fail(e);
+  }
+}
+
 const detailsSchema = z.object({
   name: z.string().trim().min(2).max(60),
   language: z.enum(["en", "am"]),
@@ -155,8 +164,8 @@ export async function importMenuText(_: ActionResult | null, formData: FormData)
 }
 
 export async function saveImport(importId: string, itemsJson: string): Promise<ActionResult> {
-  parseInput(z.tuple([idSchema, z.string().max(200_000)]), [importId, itemsJson]);
   try {
+    parseInput(z.tuple([idSchema, z.string().max(200_000)]), [importId, itemsJson]);
     const { business } = await requireOwner();
     const items = z.array(menuItemDraft).parse(JSON.parse(itemsJson));
     const missing = items.filter((i) => i.priceBirr === null || !(i.priceBirr > 0));
@@ -171,11 +180,13 @@ export async function saveImport(importId: string, itemsJson: string): Promise<A
 }
 
 export async function discardImport(importId: string): Promise<ActionResult> {
-  parseInput(idSchema, importId, "import");
-  const { business, tdb } = await requireOwner();
-  await tdb.menuImport.updateMany({ where: { id: importId, businessId: business.id }, data: { status: "FAILED", error: "Discarded by the owner" } });
-  revalidatePath("/app/setup");
-  return { ok: true };
+  return attempt(async () => {
+    parseInput(idSchema, importId, "import");
+    const { business, tdb } = await requireOwner();
+    await tdb.menuImport.updateMany({ where: { id: importId, businessId: business.id }, data: { status: "FAILED", error: "Discarded by the owner" } });
+    revalidatePath("/app/setup");
+    return { ok: true };
+  });
 }
 
 const itemSchema = z.object({
@@ -237,14 +248,16 @@ export async function saveMenuItem(_: ActionResult | null, formData: FormData): 
 }
 
 export async function deleteMenuItem(id: string): Promise<ActionResult> {
-  parseInput(idSchema, id, "menu item");
-  const { business, tdb } = await requireOwner();
-  const inUse = await tdb.campaign.count({ where: { businessId: business.id, status: { in: ["ACTIVE", "PENDING_APPROVAL"] }, offer: { path: ["itemId"], equals: id } } });
-  if (inUse) return { ok: false, error: "This item is in a running offer. Mark it sold out instead." };
-  await tdb.menuItem.deleteMany({ where: { id, businessId: business.id } });
-  await onMenuChanged(business.id, id);
-  revalidatePath("/app/setup");
-  return { ok: true };
+  return attempt(async () => {
+    parseInput(idSchema, id, "menu item");
+    const { business, tdb } = await requireOwner();
+    const inUse = await tdb.campaign.count({ where: { businessId: business.id, status: { in: ["ACTIVE", "PENDING_APPROVAL"] }, offer: { path: ["itemId"], equals: id } } });
+    if (inUse) return { ok: false, error: "This item is in a running offer. Mark it sold out instead." };
+    await tdb.menuItem.deleteMany({ where: { id, businessId: business.id } });
+    await onMenuChanged(business.id, id);
+    revalidatePath("/app/setup");
+    return { ok: true };
+  });
 }
 
 export async function addVoiceExamples(_: ActionResult | null, formData: FormData): Promise<ActionResult> {
@@ -268,11 +281,13 @@ export async function addVoiceExamples(_: ActionResult | null, formData: FormDat
 }
 
 export async function deleteVoiceExample(id: string): Promise<ActionResult> {
-  parseInput(idSchema, id, "example");
-  const { business, tdb } = await requireOwner();
-  await tdb.voiceExample.deleteMany({ where: { id, businessId: business.id } });
-  revalidatePath("/app/setup");
-  return { ok: true };
+  return attempt(async () => {
+    parseInput(idSchema, id, "example");
+    const { business, tdb } = await requireOwner();
+    await tdb.voiceExample.deleteMany({ where: { id, businessId: business.id } });
+    revalidatePath("/app/setup");
+    return { ok: true };
+  });
 }
 
 export async function addStaff(_: ActionResult | null, formData: FormData): Promise<ActionResult> {
@@ -288,20 +303,24 @@ export async function addStaff(_: ActionResult | null, formData: FormData): Prom
 }
 
 export async function removeMember(id: string): Promise<ActionResult> {
-  parseInput(idSchema, id, "member");
-  const { business, member, tdb } = await requireOwner();
-  if (id === member.id) return { ok: false, error: "You can't remove yourself." };
-  await tdb.member.updateMany({ where: { id, businessId: business.id, role: "STAFF" }, data: { active: false } });
-  revalidatePath("/app/setup");
-  return { ok: true };
+  return attempt(async () => {
+    parseInput(idSchema, id, "member");
+    const { business, member, tdb } = await requireOwner();
+    if (id === member.id) return { ok: false, error: "You can't remove yourself." };
+    await tdb.member.updateMany({ where: { id, businessId: business.id, role: "STAFF" }, data: { active: false } });
+    revalidatePath("/app/setup");
+    return { ok: true };
+  });
 }
 
 /** A fresh link for the owner's own Telegram (e.g. after changing phones). */
 export async function resetOwnerLink(): Promise<ActionResult> {
-  const { member, tdb } = await requireOwner();
-  await tdb.member.update({ where: { id: member.id }, data: { linkToken: randomToken(), telegramUserId: null, linkedAt: null } });
-  revalidatePath("/app/setup");
-  return { ok: true, message: "New link created. Open it on the phone you'll use." };
+  return attempt(async () => {
+    const { member, tdb } = await requireOwner();
+    await tdb.member.update({ where: { id: member.id }, data: { linkToken: randomToken(), telegramUserId: null, linkedAt: null } });
+    revalidatePath("/app/setup");
+    return { ok: true, message: "New link created. Open it on the phone you'll use." };
+  });
 }
 
 export async function addCompetitor(_: ActionResult | null, formData: FormData): Promise<ActionResult> {
@@ -323,50 +342,58 @@ export async function addCompetitor(_: ActionResult | null, formData: FormData):
 }
 
 export async function removeCompetitor(id: string): Promise<ActionResult> {
-  parseInput(idSchema, id, "competitor");
-  const { business, tdb } = await requireOwner();
-  await tdb.competitor.updateMany({ where: { id, businessId: business.id }, data: { active: false } });
-  revalidatePath("/app/setup");
-  return { ok: true };
+  return attempt(async () => {
+    parseInput(idSchema, id, "competitor");
+    const { business, tdb } = await requireOwner();
+    await tdb.competitor.updateMany({ where: { id, businessId: business.id }, data: { active: false } });
+    revalidatePath("/app/setup");
+    return { ok: true };
+  });
 }
 
 export async function disconnectPlatform(platform: "FACEBOOK" | "INSTAGRAM" | "TIKTOK"): Promise<ActionResult> {
-  parseInput(platformSchema, platform, "platform");
-  const { business, tdb } = await requireOwner();
-  await tdb.platformAccount.updateMany({
-    where: { businessId: business.id, platform },
-    data: { status: "DISCONNECTED", accessTokenEnc: null, refreshTokenEnc: null, lastError: "Disconnected by the owner" },
+  return attempt(async () => {
+    parseInput(platformSchema, platform, "platform");
+    const { business, tdb } = await requireOwner();
+    await tdb.platformAccount.updateMany({
+      where: { businessId: business.id, platform },
+      data: { status: "DISCONNECTED", accessTokenEnc: null, refreshTokenEnc: null, lastError: "Disconnected by the owner" },
+    });
+    const { onPlatformLost } = await import("@/lib/runtime/menu-changes");
+    await onPlatformLost(business.id, platform, "You disconnected it");
+    revalidatePath("/app/setup");
+    return { ok: true };
   });
-  const { onPlatformLost } = await import("@/lib/runtime/menu-changes");
-  await onPlatformLost(business.id, platform, "You disconnected it");
-  revalidatePath("/app/setup");
-  return { ok: true };
 }
 
 export async function setKitOnly(platform: "FACEBOOK" | "INSTAGRAM" | "TIKTOK"): Promise<ActionResult> {
-  parseInput(platformSchema, platform, "platform");
-  const { business, tdb } = await requireOwner();
-  await tdb.platformAccount.upsert({
-    where: { businessId_platform: { businessId: business.id, platform } },
-    create: { businessId: business.id, platform, status: "KIT_ONLY", connectedAt: new Date() },
-    update: { status: "KIT_ONLY", lastError: null },
+  return attempt(async () => {
+    parseInput(platformSchema, platform, "platform");
+    const { business, tdb } = await requireOwner();
+    await tdb.platformAccount.upsert({
+      where: { businessId_platform: { businessId: business.id, platform } },
+      create: { businessId: business.id, platform, status: "KIT_ONLY", connectedAt: new Date() },
+      update: { status: "KIT_ONLY", lastError: null },
+    });
+    revalidatePath("/app/setup");
+    return { ok: true, message: "Posts for this platform will come to you as ready-to-post kits." };
   });
-  revalidatePath("/app/setup");
-  return { ok: true, message: "Posts for this platform will come to you as ready-to-post kits." };
 }
 
 /** PLATFORM_SANDBOX=1 and no Meta/TikTok keys: connect a clearly labelled sandbox account so the flow works end to end. */
 export async function connectSandboxPlatform(platform: "FACEBOOK" | "INSTAGRAM" | "TIKTOK"): Promise<ActionResult> {
-  parseInput(platformSchema, platform, "platform");
-  const { business, tdb } = await requireOwner();
-  if (process.env.PLATFORM_SANDBOX !== "1") return { ok: false, error: "Sandbox platforms are off." };
-  const names = { FACEBOOK: `${business.name} (sandbox Page)`, INSTAGRAM: `@${business.slug.replace(/-/g, "_")}_sandbox`, TIKTOK: `${business.name} (sandbox TikTok)` };
-  const followers = { FACEBOOK: 2400, INSTAGRAM: 1100, TIKTOK: 1500 };
-  await tdb.platformAccount.upsert({
-    where: { businessId_platform: { businessId: business.id, platform } },
-    create: { businessId: business.id, platform, status: "CONNECTED", externalId: `sandbox-${platform.toLowerCase()}`, displayName: names[platform], followers: followers[platform], scopes: "sandbox", connectedAt: new Date() },
-    update: { status: "CONNECTED", externalId: `sandbox-${platform.toLowerCase()}`, displayName: names[platform], followers: followers[platform], scopes: "sandbox", lastError: null, connectedAt: new Date() },
+  return attempt(async () => {
+    parseInput(platformSchema, platform, "platform");
+    const { business, tdb } = await requireOwner();
+    if (process.env.PLATFORM_SANDBOX !== "1") return { ok: false, error: "Sandbox platforms are off." };
+    const names = { FACEBOOK: `${business.name} (sandbox Page)`, INSTAGRAM: `@${business.slug.replace(/-/g, "_")}_sandbox`, TIKTOK: `${business.name} (sandbox TikTok)` };
+    const followers = { FACEBOOK: 2400, INSTAGRAM: 1100, TIKTOK: 1500 };
+    await tdb.platformAccount.upsert({
+      where: { businessId_platform: { businessId: business.id, platform } },
+      create: { businessId: business.id, platform, status: "CONNECTED", externalId: `sandbox-${platform.toLowerCase()}`, displayName: names[platform], followers: followers[platform], scopes: "sandbox", connectedAt: new Date() },
+      update: { status: "CONNECTED", externalId: `sandbox-${platform.toLowerCase()}`, displayName: names[platform], followers: followers[platform], scopes: "sandbox", lastError: null, connectedAt: new Date() },
+    });
+    revalidatePath("/app/setup");
+    return { ok: true, message: "Connected a sandbox account. Posts are published to the sandbox, not to the real platform." };
   });
-  revalidatePath("/app/setup");
-  return { ok: true, message: "Connected a sandbox account. Posts are published to the sandbox, not to the real platform." };
 }

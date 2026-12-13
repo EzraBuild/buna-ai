@@ -46,7 +46,7 @@ export async function handleOwnerAction(business: Business, member: Member, a: O
     case "bk": {
       const { decideBooking } = await import("@/lib/customers/bookings");
       await clear();
-      return reply(await decideBooking(business, a.id, a.action === "y"));
+      return reply((await decideBooking(business, a.id, a.action === "y")).message);
     }
     case "rv": {
       const rsvp = await db.rsvp.findUnique({ where: { id: a.id }, include: { event: true, customer: true } });

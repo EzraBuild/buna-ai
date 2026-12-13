@@ -100,20 +100,32 @@ jobs:
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "Deployed $url" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Smoke test /api/health
+      - name: Smoke test the live site
         env:
           APP_URL: ${{ vars.APP_URL }}
         run: |
+          # 1. The database answers (/api/health is 503 when it doesn't).
+          ok=""
           for i in $(seq 1 12); do
             code=$(curl -s -o health.json -w "%{http_code}" "$APP_URL/api/health" || true)
-            if [ "$code" = "200" ]; then
-              echo "Health: $(cat health.json)" | tee -a "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
+            if [ "$code" = "200" ]; then ok=1; break; fi
             echo "Attempt $i: HTTP $code"; sleep 10
           done
-          echo "::error::$APP_URL/api/health did not answer 200"
-          exit 1
+          if [ -z "$ok" ]; then echo "::error::$APP_URL/api/health did not answer 200"; exit 1; fi
+          echo "Health: $(cat health.json)" | tee -a "$GITHUB_STEP_SUMMARY"
+          # "degraded" (a stale tick, an open breaker, overdue jobs) isn't caused by a deploy and a rollback
+          # wouldn't fix it, so it's a warning to look at, not a failure.
+          if grep -q '"status":"degraded"' health.json; then echo "::warning::/api/health says degraded; check the details with the tick secret"; fi
+          # 2. The site itself renders, not just the API.
+          code=$(curl -s -o home.html -w "%{http_code}" "$APP_URL/" || true)
+          if [ "$code" != "200" ] || ! grep -q "Give Buna a goal" home.html; then echo "::error::The landing page didn't render (HTTP $code)"; exit 1; fi
+          # 3. The dashboard still needs a session, and sends you to sign in.
+          read -r code where <<< "$(curl -s -o /dev/null -w "%{http_code} %{redirect_url}" "$APP_URL/app" || true)"
+          case "$code $where" in 307*/auth/sign-in*) ;; *) echo "::error::/app should redirect to sign-in, got $code $where"; exit 1;; esac
+          # 4. The scheduler's endpoint refuses a call without its secret.
+          code=$(curl -s -o /dev/null -w "%{http_code}" "$APP_URL/api/tick" || true)
+          if [ "$code" != "401" ]; then echo "::error::/api/tick without the secret answered $code, not 401"; exit 1; fi
+          echo "Landing renders, /app asks for sign-in, /api/tick refuses without its secret." | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Roll back
         if: failure() && steps.deploy.outputs.url != ''

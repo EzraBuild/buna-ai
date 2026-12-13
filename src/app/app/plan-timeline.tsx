@@ -42,7 +42,7 @@ export async function PlanTimeline({ businessId, goalId, limit, showDiff = false
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="font-mono text-[12px]">{p.folded ? `v${p.from}–v${p.version}` : `v${p.version}`}</span>
-              <Badge tone={statusTone(p.status)}>{p.status.toLowerCase().replace("_", " ")}</Badge>
+              <Badge tone={statusTone(p.status)}>{p.status.toLowerCase().replace(/_/g, " ")}</Badge>
               <span className="font-mono text-[11px] text-dim">
                 {TRIGGER_LABEL[p.trigger ?? ""] ?? (p.trigger ?? "").toLowerCase()} · {shortDate(p.createdAt)}
               </span>

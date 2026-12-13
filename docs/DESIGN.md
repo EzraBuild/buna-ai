@@ -296,7 +296,7 @@ Owners care about customers, not likes, so Buna counts the people each post brin
 
 **A customer list the café owns:** everyone who claims an offer has started the café's bot. With their OK, Buna can send them future offers, and anyone can stop them with one tap.
 
-**Attribution isn't lift.** A redeemed code shows where a customer came from, not whether they would have come anyway. In the pilot, Buna measures real lift with holdouts. A random 10% of opted-in customers get no win-back offers, so their return visits (from loyalty stamps) can be compared with everyone else's. If the owner enters daily sales, a few randomly chosen days a month carry no offer post, for the same comparison. Lift is the number an owner should pay for.
+**Attribution isn't lift.** A redeemed code shows where a customer came from, not whether they would have come anyway. In the pilot, Buna measures real lift with holdouts. A random 10% of opted-in customers get no win-back offers or broadcasts, so their return visits (from loyalty stamps) can be compared with everyone else's. If the owner enters daily sales, a few randomly chosen days a month carry no offer post, for the same comparison. Lift is the number an owner should pay for.
 
 ## Learning what works
 

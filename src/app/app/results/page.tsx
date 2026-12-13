@@ -9,6 +9,8 @@ import { platformFunnels, postFunnels, campaignEconomics, holdoutLift } from "@/
 import { addisDayKey, businessNow, shortDate } from "@/lib/time";
 import { birr } from "@/lib/money";
 
+export const metadata = { title: "Results" };
+
 const platformName = (p: string) => (p === "TIKTOK" ? "TikTok" : p.charAt(0) + p.slice(1).toLowerCase());
 
 export default async function Results() {
@@ -168,7 +170,7 @@ export default async function Results() {
           <Table head={["Choice", "Option", "Posts", "Redemptions", "Estimate per post"]}>
             {arms.map((a) => (
               <tr key={a.id}>
-                <td className="px-3 py-1.5 text-xs">{a.dimension.toLowerCase().replace("_", " ")}</td>
+                <td className="px-3 py-1.5 text-xs">{a.dimension.toLowerCase().replace(/_/g, " ")}</td>
                 <td className="px-3 py-1.5">{a.option.toLowerCase().replace(/_/g, " ")}</td>
                 <td className="px-3 py-1.5 tabular-nums">{a.pulls}</td>
                 <td className="px-3 py-1.5 tabular-nums">{a.rewards}</td>

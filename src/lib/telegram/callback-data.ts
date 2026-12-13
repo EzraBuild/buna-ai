@@ -5,7 +5,7 @@ import { z } from "zod";
  * Callback data comes from the client and is untrusted: it is validated here before anything
  * reads it. Telegram limits it to 64 bytes.
  */
-export const CALLBACK_KINDS = ["ap", "post", "bk", "rv", "hr", "lvl", "kit", "mi", "plan", "goal", "gr", "consent", "del", "rate", "rsvp"] as const;
+export const CALLBACK_KINDS = ["ap", "post", "bk", "rv", "hr", "lvl", "kit", "mi", "goal", "gr", "consent", "del", "rate", "rsvp"] as const;
 export type CallbackKind = (typeof CALLBACK_KINDS)[number];
 
 const segment = z.string().regex(/^[A-Za-z0-9_-]{1,40}$/);
