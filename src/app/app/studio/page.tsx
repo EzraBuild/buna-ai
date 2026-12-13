@@ -4,7 +4,7 @@ import { Clapperboard, ImageIcon } from "lucide-react";
 import { FacebookPreview, InstagramPreview, TelegramPreview, TikTokPreview } from "./previews";
 import { EditPostForm, RunButton } from "@/components/client";
 import { postDecision } from "../actions";
-import { businessNow, dayTimeLabel, shortDate } from "@/lib/time";
+import { dayTimeLabel, shortDate } from "@/lib/time";
 import type { Post } from "@/generated/prisma/client";
 
 const platformName = (p: string) => (p === "TIKTOK" ? "TikTok" : p.charAt(0) + p.slice(1).toLowerCase());
@@ -99,8 +99,8 @@ export default async function Studio() {
   const groups = new Map<string, Post[]>();
   for (const p of posts) groups.set(p.groupId, [...(groups.get(p.groupId) ?? []), p]);
   const all = [...groups.values()];
-  const now = businessNow(business).getTime();
-  const upcoming = all.filter((g) => g.some((p) => ["PENDING_APPROVAL", "APPROVED", "DRAFT", "PAUSED"].includes(p.status) && p.scheduledAt.getTime() >= now - 3_600_000));
+  // Every post still open shows here, overdue ones too (they wait for the owner or a retry); expired approvals become SKIPPED.
+  const upcoming = all.filter((g) => g.some((p) => ["PENDING_APPROVAL", "APPROVED", "DRAFT", "PAUSED"].includes(p.status)));
   const done = all.filter((g) => !upcoming.includes(g)).reverse();
   return (
     <div className="space-y-5">

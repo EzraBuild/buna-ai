@@ -75,6 +75,9 @@ export async function approvePosts(business: Business, groupId: string): Promise
   const posts = await db.post.findMany({ where: { groupId, businessId: business.id, status: { in: ["PENDING_APPROVAL", "DRAFT"] } } });
   if (posts.length === 0) return 0;
   await db.post.updateMany({ where: { id: { in: posts.map((p) => p.id) } }, data: { status: "APPROVED", approvedAt: new Date() } });
+  // A post already due has a publish job backing off while it waited for this OK: it goes out
+  // at the next tick instead of after the back-off. (Jobs exist only for due posts.)
+  await db.job.updateMany({ where: { idempotencyKey: { in: posts.map((p) => `publish:${p.id}`) }, status: "PENDING" }, data: { runAt: new Date() } });
   await bumpStreak(business, !posts.some((p) => p.edited));
   return posts.length;
 }
