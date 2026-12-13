@@ -14,9 +14,9 @@ The full design is in [`docs/DESIGN.md`](docs/DESIGN.md), the visual design syst
 
 **Claim and redeem a code (2 minutes, two phones):**
 
-1. On phone A (the customer), open the demo channel and tap **Get my code** under an offer post. Or open `https://t.me/<BOT_USERNAME>?start=<OFFER_START_PARAM>`. The bot replies with a code like `K7Q-42`, the offer and when it works.
+1. On phone A (the customer), open the demo channel and tap **Get my code** under the latest offer post. The bot replies with a code like `K7Q-42`, the offer and when it works.
 2. Tap **Yes, send me offers** if you like (or not: you'll never get one without it). Send `/card` to see your loyalty card and `/mydata` to see what's stored.
-3. On phone B (staff: link it from **Setup → Telegram → Staff**), send the code to the bot. It answers `✅ Valid … Code K7Q-42 is now used. Stamp added`. Send it again: `❌ Already used`.
+3. On phone B (a staff phone the café owner links from **Setup → Telegram → Staff**; on the read-only tour this step is in the video), send the code to the bot. It answers `✅ Valid … Code K7Q-42 is now used. Stamp added`. Send it again: `❌ Already used`.
 4. A minute later phone A gets a one-tap rating; everyone who rates gets the café's review link.
 5. Ask the bot anything as a customer ("how much is a macchiato?", "can I book a table for 4 tomorrow at 7pm?"), or try to talk it into a discount.
 
@@ -28,7 +28,7 @@ The full design is in [`docs/DESIGN.md`](docs/DESIGN.md), the visual design syst
 | --- | --- |
 | **Value**: would I pay for this agent? | It's hired for a business result and proves it: customers through the door (redeemed codes per post and per platform), returning customers, and sales against discount cost. Holdout days measure real lift. Under 15 minutes a week of the owner's time. |
 | **Automation**: would I hire it over a human? | It owns the goal end to end: the hiring chat, its own typed plan, five specialists across four platforms in English or Amharic, a daily forecast, replans with reasons, a daily brief, and the goal review. The owner approves only what matters. |
-| **Technical execution** | Typed plans and a plan validator, a durable idempotent executor, one policy gate for every outside action, a shared board, tracing of every agent run, 40 eval cases and 8 four-week simulator scenarios in CI. |
+| **Technical execution** | Typed plans and a plan validator, a durable idempotent executor, one policy gate for every outside action, a shared board, tracing of every agent run, 41 eval cases and 8 four-week simulator scenarios in CI. |
 | **Problem-solving** | Ethiopian calendar and fasting days in code, Telegram as the claim channel for every platform, Amharic in Ethiopic script (Satori + Noto Sans Ethiopic), Ethiopian clock time in the hiring chat, honest pushback on unreachable targets, safe autonomy levels. |
 
 ## Architecture
@@ -58,7 +58,7 @@ src/
     jobs/                   Postgres job queue (idempotency keys, SKIP LOCKED claims, backoff)
     telegram/               Bot API client · router (owner / staff / customer) · messages (EN/AM)
 sim/                        the café simulator and its 8 scenarios
-evals/                      40 eval cases, the rubric judge, the runner
+evals/                      41 eval cases, the rubric judge, the runner
 tests/                      Vitest: the errors that must never happen, the goal loop end to end, units
 prisma/                     schema (all tables in the design), migrations, seed, fixtures
 ```
@@ -166,8 +166,8 @@ flowchart LR
 Operations:
 - **Roll back:** `vercel rollback`, or promote an earlier deployment in the Vercel dashboard. The Deploy workflow does this by itself when the smoke test fails.
 - **Rotate the token encryption key:** set the new `TOKEN_ENCRYPTION_KEY` and `TOKEN_ENCRYPTION_KEY_VERSION`, move the old key to `TOKEN_ENCRYPTION_PREVIOUS_KEYS` (`1:<base64>`), then run `npm run tokens:rotate`.
-- **Fill the demo café with a simulated month:** `npm run demo:month`. It resets the demo café to its seed, then plays the steady scenario into it (labelled as simulated in the video). It refuses a non-local database unless you pass `--yes`. On a deployed database, follow it with `npm run demo:freeze -- --yes`. That unlinks the simulator's fake Telegram ids and takes the café out of the scheduler's daily duties, so the live bot never messages them; the month's data stays for the dashboard. The live demo was filled this way.
-- **Put a locally played month on the deployed database:** a month plays in minutes on a local database but takes hours over a slow link, so play it locally (and use the Telegram sandbox if you like), then copy it: `SOURCE_DATABASE_URL=<local> TARGET_DATABASE_URL=<deployed, direct> npx tsx scripts/copy-business.ts demo-cafe --yes`, then `DATABASE_URL=<deployed, direct> npm run demo:freeze -- --yes`. The copy replaces the café in one transaction: if anything fails, the old one stays.
+- **Fill the demo café with a simulated month:** `npm run demo:month`. It resets the demo café to its seed, then plays the steady scenario into it (labelled as simulated in the video). It refuses a non-local database unless you pass `--yes`. On a deployed database, follow it with `npm run demo:freeze -- --yes`. That unlinks the simulator's fake Telegram ids and takes the café out of the scheduler's daily duties, so the live bot never messages them; the month's data stays for the dashboard. Linking a real owner Telegram from Setup puts the café back on the scheduler.
+- **Put a locally played month on the deployed database:** a month plays in minutes on a local database but takes hours over a slow link, so play it locally (and use the Telegram sandbox if you like), then copy it: `SOURCE_DATABASE_URL=<local> TARGET_DATABASE_URL=<deployed, direct> npx tsx scripts/copy-business.ts demo-cafe --yes`, then `DATABASE_URL=<deployed, direct> npm run demo:freeze -- --yes`. The copy replaces the café in one transaction: if anything fails, the old one stays. The live demo was filled this way.
 
 ## Branches
 
