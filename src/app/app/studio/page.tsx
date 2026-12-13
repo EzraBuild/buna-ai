@@ -100,7 +100,10 @@ export default async function Studio() {
   for (const p of posts) groups.set(p.groupId, [...(groups.get(p.groupId) ?? []), p]);
   const all = [...groups.values()];
   const now = businessNow(business).getTime();
-  const upcoming = all.filter((g) => g.some((p) => ["PENDING_APPROVAL", "APPROVED", "DRAFT", "PAUSED"].includes(p.status) && p.scheduledAt.getTime() >= now - 3_600_000));
+  // Waiting for the owner or about to go out shows here even past its slot (the publish job skips an
+  // unapproved post three hours late). A paused or draft post past its slot never goes out: it's history.
+  const open = (p: Post) => p.status === "PENDING_APPROVAL" || p.status === "APPROVED" || ((p.status === "DRAFT" || p.status === "PAUSED") && p.scheduledAt.getTime() >= now - 3_600_000);
+  const upcoming = all.filter((g) => g.some(open));
   const done = all.filter((g) => !upcoming.includes(g)).reverse();
   return (
     <div className="space-y-5">
