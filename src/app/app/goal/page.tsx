@@ -12,6 +12,8 @@ import { ethiopianLabel } from "@/lib/calendar/ethiopian";
 import { calendarContext } from "@/lib/agents/context";
 import { windowLabel, offerWindowSchema } from "@/lib/attribution/offers";
 
+export const metadata = { title: "Goal & plan" };
+
 const taskLabel = (cap: string, inputs: { postType?: string; platforms?: string[] }) =>
   cap === "draft_post" ? `${(inputs.postType ?? "post").toLowerCase().replace(/_/g, " ")} post · ${(inputs.platforms ?? []).map((p) => p.toLowerCase()).join(", ")}` : cap.replace(/_/g, " ");
 

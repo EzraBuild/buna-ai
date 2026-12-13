@@ -9,6 +9,7 @@ import { ThemeToggle } from "@/components/theme";
 import { CafeScene } from "@/components/landing/cafe-scene";
 import { getSession } from "@/lib/auth";
 import { env } from "@/lib/env";
+import { safeRedirectPath } from "@/lib/safe-redirect";
 
 const PATHS = new Set(Object.values(viewPaths.auth));
 const TITLES: Record<string, string> = { "sign-in": "Sign in", "sign-up": "Create your account", "forgot-password": "Reset your password", "reset-password": "Choose a new password", "sign-out": "Signing out" };
@@ -19,9 +20,14 @@ export default async function AuthPage({ params, searchParams }: { params: Promi
   const { path } = await params;
   const sp = await searchParams;
   if (!PATHS.has(path)) notFound();
+  // The sign-in form reads redirectTo from the address bar, so an unsafe one is cleaned there first.
+  if (sp.redirectTo !== undefined) {
+    const safe = safeRedirectPath(sp.redirectTo);
+    if (safe !== sp.redirectTo) redirect(`/auth/${path}?redirectTo=${encodeURIComponent(safe)}${sp.expired ? "&expired=1" : ""}`);
+  }
   if (path === "sign-in" || path === "sign-up") {
     const session = await getSession().catch(() => null);
-    if (session) redirect(sp.redirectTo && sp.redirectTo.startsWith("/") ? sp.redirectTo : "/app");
+    if (session) redirect(safeRedirectPath(sp.redirectTo));
   }
   const e = env();
   const google = Boolean(e.GOOGLE_CLIENT_ID && e.GOOGLE_CLIENT_SECRET);

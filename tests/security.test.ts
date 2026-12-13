@@ -13,6 +13,9 @@ import { rotateTokenKeys } from "@/lib/platforms/token-rotation";
 import { gate } from "@/lib/runtime/policy";
 import { handleUpdate } from "@/lib/telegram/router";
 import { addisDate } from "@/lib/time";
+import { safeRedirectPath } from "@/lib/safe-redirect";
+import { imageSignature, postImagePath } from "@/lib/content/image-url";
+import { GET as getImage } from "@/app/api/images/[file]/route";
 import { hasDb, makeCafe, resetDb } from "./helpers";
 
 describe("Secrets", () => {
@@ -32,6 +35,16 @@ describe("Untrusted input", () => {
     for (const bad of ["", "zz:1", "ap", "ap:../../x:y", "ap:a:b:c:d:e", `ap:${"x".repeat(70)}`, "ap:'; drop table:y", 42, null]) {
       expect(parseCallbackData(bad)).toBeNull();
     }
+  });
+
+  it("sends people back only to a page on this site after sign-in (no open redirect)", () => {
+    expect(safeRedirectPath("/app/goal")).toBe("/app/goal");
+    expect(safeRedirectPath("/app/agents?run=abc#trace")).toBe("/app/agents?run=abc#trace");
+    expect(safeRedirectPath("/welcome?new=1")).toBe("/welcome?new=1");
+    for (const bad of ["//evil.example", "//evil.example/app", "/\\evil.example", "/\\/evil.example", "https://evil.example/app", "javascript:alert(1)", "app", "", "  ", "/app\n//evil", null, undefined]) {
+      expect(safeRedirectPath(bad as string | null | undefined)).toBe("/app");
+    }
+    expect(safeRedirectPath("//evil.example", "/")).toBe("/");
   });
 
   it("refuses URLs that could reach inside the network (SSRF)", () => {
@@ -174,5 +187,44 @@ describe.skipIf(!hasDb)("Roles and rate limits", () => {
     expect(results).toEqual([true, true, true, false, false]);
     expect((await hit("claim:a:2", l, now)).allowed).toBe(true);
     expect((await hit("claim:a:1", l, new Date(now.getTime() + 61_000))).allowed).toBe(true);
+  });
+});
+
+describe.skipIf(!hasDb)("Post images", () => {
+  beforeEach(async () => {
+    await resetDb();
+    process.env.BUNA_SKIP_RENDER = "1";
+  });
+  afterEach(() => {
+    delete process.env.BUNA_SKIP_RENDER;
+  });
+
+  const fetchImage = (path: string) => {
+    const url = new URL(path, "https://buna.test");
+    const file = url.pathname.split("/").pop()!;
+    return getImage(new Request(url), { params: Promise.resolve({ file }) });
+  };
+
+  it("serves a post that isn't public yet only with Buna's signature; published posts are public", async () => {
+    const b = await makeCafe();
+    const post = await db.post.create({
+      data: { businessId: b.id, groupId: "g-img", platform: "INSTAGRAM", postType: "NEW_ITEM", timeSlot: "MORNING", caption: "Fresh macchiato.", menuItemIds: [], scheduledAt: new Date(), status: "PENDING_APPROVAL", image: { template: "feed" } },
+    });
+    // A draft: no signature, a wrong one, or another post's signature → not found.
+    expect((await fetchImage(`/api/images/${post.id}.png`)).status).toBe(404);
+    expect((await fetchImage(`/api/images/${post.id}.png?s=${"x".repeat(32)}`)).status).toBe(404);
+    expect((await fetchImage(`/api/images/${post.id}.png?s=${imageSignature("someotherpostid1234")}`)).status).toBe(404);
+    // Buna's own signed link works (the dashboard, and Meta or TikTok pulling an approved post).
+    const signed = await fetchImage(postImagePath(post.id, "png"));
+    expect(signed.status).toBe(200);
+    expect(signed.headers.get("cache-control")).toContain("private");
+    // Once it's published it's public anyway.
+    await db.post.update({ where: { id: post.id }, data: { status: "PUBLISHED" } });
+    const pub = await fetchImage(`/api/images/${post.id}.png`);
+    expect(pub.status).toBe(200);
+    expect(pub.headers.get("cache-control")).toContain("public");
+    // A skipped post is never served.
+    await db.post.update({ where: { id: post.id }, data: { status: "SKIPPED" } });
+    expect((await fetchImage(postImagePath(post.id, "png"))).status).toBe(404);
   });
 });

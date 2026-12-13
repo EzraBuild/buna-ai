@@ -6,7 +6,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 type EvalRow = { id: string; agent: string; title: string; passed: boolean; rubric: number | null; checks: { name: string; pass: boolean; detail?: string }[] };
-type EvalOut = { at: string; live: boolean; model: string; versions: Record<string, string>; summary: Record<string, { passed: number; failed: number; rubric: number | null }>; gates: { name: string; pass: boolean; detail?: string }[]; rows: EvalRow[] };
+type EvalOut = { at: string; live: boolean; model: string; versions: Record<string, string>; summary: Record<string, { passed: number; failed: number; rubric: number | null }>; gates: { name: string; pass: boolean; detail?: string; advisory?: boolean }[]; rows: EvalRow[] };
 type SimOut = { at: string; live: boolean; results: { scenario: string; passed: boolean; checks: { name: string; pass: boolean; detail?: string }[]; summary: Record<string, unknown>; timeline: string[] }[] };
 type TestOut = { numTotalTests: number; numPassedTests: number; numFailedTests: number; testResults: { name: string; assertionResults: { title: string; status: string; ancestorTitles: string[] }[] }[] };
 
@@ -58,7 +58,7 @@ for (const [label, ev] of [["Eval suite: scripted model", scripted], ["Eval suit
   lines.push(`## ${label}`, "", `Run ${day(ev.at)} with \`${ev.model}\`. Prompt versions: ${Object.entries(ev.versions).map(([k, v]) => `${k} \`${v}\``).join(", ")}.`, "");
   lines.push("| Agent | Cases passed | Failed | Rubric (1-5) |", "| --- | --- | --- | --- |");
   for (const [a, s] of Object.entries(ev.summary)) lines.push(`| ${a} | ${s.passed} | ${s.failed} | ${s.rubric ? s.rubric.toFixed(2) : "-"} |`);
-  lines.push("", "Launch gates:", "", ...ev.gates.map((g) => `- ${yes(g.pass)} ${g.name}${g.detail ? ` (${g.detail})` : ""}`), "");
+  lines.push("", "Launch gates:", "", ...ev.gates.map((g) => `- ${g.pass || !g.advisory ? yes(g.pass) : "ℹ️"} ${g.name}${g.detail ? ` (${g.detail})` : ""}`), "");
   lines.push("<details><summary>Every case</summary>", "", "| Case | Agent | Result | Rubric |", "| --- | --- | --- | --- |");
   for (const r of ev.rows) lines.push(`| ${r.title} | ${r.agent} | ${yes(r.passed)}${r.passed ? "" : ` ${r.checks.filter((c) => !c.pass).map((c) => c.name).join("; ")}`} | ${r.rubric ? r.rubric.toFixed(1) : "-"} |`);
   lines.push("", "</details>", "");
@@ -79,7 +79,7 @@ if (sim) {
 lines.push(
   "## Judge calibration",
   "",
-  "The rubric judge is only trusted once it agrees with people. Before the pilot, a café owner and Ezra label 100 posts by hand; the judge gates releases only if Cohen's kappa against those labels is 0.6 or more (`kappa()` in `evals/judge.ts`). Until then, rubric scores are reported but the code checks are the gate.",
+  "The rubric judge is only trusted once it agrees with people. Before the pilot, a café owner and Ezra label 100 posts by hand; the judge gates releases only if Cohen's kappa against those labels is 0.6 or more (`kappa()` in `evals/judge.ts`). Until then, rubric scores are reported but the code checks are the gate: `npm run eval -- --live` shows the rubric average without failing on it, and setting `JUDGE_CALIBRATED=1` once kappa reaches 0.6 makes it a launch gate.",
   "",
   "## Live signals",
   "",

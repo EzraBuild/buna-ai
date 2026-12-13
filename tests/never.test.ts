@@ -313,21 +313,42 @@ describe.skipIf(!hasDb)("5. Never a message to a customer who didn't opt in", ()
     await expect(sendMarketing(c.id, "Offer!")).rejects.toBeInstanceOf(NoConsentError);
   });
 
-  it("a broadcast the owner approved reaches only opted-in customers", async () => {
+  it("after /stop, a plain /start asks again, and only a yes opts back in", async () => {
+    const b = await makeCafe();
+    const c = await upsertCustomer(b, customerUser(8));
+    await db.customer.update({ where: { id: c.id }, data: { marketingConsent: true, consentAt: new Date() } });
+    await handleUpdate({ update_id: 780, message: { message_id: 1, date: 0, chat: { id: 8, type: "private" }, from: customerUser(8), text: "/stop" } });
+    tgRecorder().clear();
+    // The stop message says "Send /start to change your mind": /start must ask, not stay silent.
+    await handleUpdate({ update_id: 781, message: { message_id: 2, date: 0, chat: { id: 8, type: "private" }, from: customerUser(8), text: "/start" } });
+    expect(tgRecorder().textsTo(8).some((m) => m.includes("send you offers"))).toBe(true);
+    await expect(sendMarketing(c.id, "Offer!")).rejects.toBeInstanceOf(NoConsentError); // asking isn't a yes
+    await handleUpdate({ update_id: 782, callback_query: { id: "cb-consent", from: customerUser(8), data: "consent:y", message: { message_id: 3, date: 0, chat: { id: 8, type: "private" } } } });
+    expect(await sendMarketing(c.id, "Offer!")).toBe("sent");
+    // Once in, /start doesn't ask again.
+    tgRecorder().clear();
+    await handleUpdate({ update_id: 783, message: { message_id: 4, date: 0, chat: { id: 8, type: "private" }, from: customerUser(8), text: "/start" } });
+    expect(tgRecorder().textsTo(8).some((m) => m.includes("send you offers"))).toBe(false);
+  });
+
+  it("a broadcast the owner approved reaches only opted-in customers, and never the holdout group", async () => {
     const b = await makeCafe();
     const g = await goalFor(b);
     const { campaign } = await activeCampaign(b, g.id);
     const yes = await upsertCustomer(b, customerUser(21));
     await upsertCustomer(b, customerUser(22)); // never answered
     const no = await upsertCustomer(b, customerUser(23));
-    await db.customer.update({ where: { id: yes.id }, data: { marketingConsent: true, consentAt: new Date() } });
+    const held = await upsertCustomer(b, customerUser(24)); // opted in, but in the holdout group that measures lift
+    await db.customer.update({ where: { id: yes.id }, data: { marketingConsent: true, consentAt: new Date(), holdout: false } });
     await db.customer.update({ where: { id: no.id }, data: { marketingConsent: false, consentAt: new Date() } });
+    await db.customer.update({ where: { id: held.id }, data: { marketingConsent: true, consentAt: new Date(), holdout: true } });
     const q = await gate({ business: b, capability: "broadcast_offer", actor: "manager", input: { campaignId: campaign.id, text: "Come see us this afternoon." }, idempotencyKey: "bc", goalId: g.id });
     await decideApproval(q.approvalId!, "approve", { telegramUserId: "1001" });
     await executeApproval(q.approvalId!);
     expect(tgRecorder().textsTo(21).length).toBe(1);
     expect(tgRecorder().textsTo(22).length).toBe(0);
     expect(tgRecorder().textsTo(23).length).toBe(0);
+    expect(tgRecorder().textsTo(24).length).toBe(0);
   });
 
   it("win-back skips customers without consent and the holdout group", async () => {

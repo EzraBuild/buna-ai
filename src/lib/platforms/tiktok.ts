@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import type { Business, Post } from "@/generated/prisma/client";
 import { appUrl, requireEnv } from "@/lib/env";
 import { currentKeyVersion, decrypt, encrypt } from "@/lib/crypto";
+import { postImageUrl } from "@/lib/content/image-url";
 import { businessNow, addisDayKey, MS_DAY } from "@/lib/time";
 
 /**
@@ -136,7 +137,7 @@ export async function uploadPhotoDraft(business: Business, post: Post): Promise<
         media_type: "PHOTO",
         post_mode: "MEDIA_UPLOAD",
         post_info: { title: firstLine.slice(0, 89), description: post.caption.slice(0, 3900) },
-        source_info: { source: "PULL_FROM_URL", photo_images: [`${appUrl()}/api/images/${post.id}.jpg`], photo_cover_index: 0 },
+        source_info: { source: "PULL_FROM_URL", photo_images: [postImageUrl(post.id, "jpg")], photo_cover_index: 0 },
       }),
       timeoutMs: 30_000,
     });

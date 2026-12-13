@@ -39,17 +39,17 @@ const hhmm = (iso: string) => timeFmt.format(new Date(iso));
  * The sandbox: the four Telegram chats side by side (owner, staff, customer, the café's channel).
  * Same router, jobs and policy gate as real Telegram; only the transport is recorded.
  */
-export function SandboxChats({ chats, customerId }: { chats: SandboxChat[]; customerId?: number }) {
+export function SandboxChats({ chats, customerId, canEdit = true }: { chats: SandboxChat[]; customerId?: number; canEdit?: boolean }) {
   return (
     <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
       {chats.map((c) => (
-        <ChatPanel key={c.key} chat={c} customerId={customerId} />
+        <ChatPanel key={c.key} chat={c} customerId={customerId} canEdit={canEdit} />
       ))}
     </div>
   );
 }
 
-function ChatPanel({ chat, customerId }: { chat: SandboxChat; customerId?: number }) {
+function ChatPanel({ chat, customerId, canEdit }: { chat: SandboxChat; customerId?: number; canEdit: boolean }) {
   const [text, setText] = useState("");
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -123,7 +123,7 @@ function ChatPanel({ chat, customerId }: { chat: SandboxChat; customerId?: numbe
                           <button
                             key={b.text}
                             type="button"
-                            disabled={pending || (!b.callback_data && !param && !b.url)}
+                            disabled={pending || (!canEdit && !(b.url && !param)) || (!b.callback_data && !param && !b.url)}
                             className="min-w-0 flex-1 truncate rounded-[8px] border border-line bg-card px-2 py-1.5 text-[12px] font-medium transition-colors hover:border-foreground/40 hover:bg-accent disabled:opacity-50"
                             onClick={() => {
                               if (b.callback_data && chat.persona) run(() => sandboxTap(chat.persona!, b.callback_data!, m.messageId, customerId));
@@ -146,7 +146,9 @@ function ChatPanel({ chat, customerId }: { chat: SandboxChat; customerId?: numbe
       </div>
 
       {error && <p className="shrink-0 border-t border-line bg-bad/[0.07] px-3 py-1.5 text-[12px] text-bad">{error}</p>}
-      {chat.persona ? (
+      {chat.persona && !canEdit ? (
+        <div className="grid h-14 shrink-0 place-items-center border-t border-line px-3 text-center text-[12px] text-muted-foreground">Read-only: only the café&apos;s owner can send here</div>
+      ) : chat.persona ? (
         <form
           className="flex h-14 shrink-0 items-center gap-2 border-t border-line px-3"
           onSubmit={(e) => {

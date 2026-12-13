@@ -43,7 +43,7 @@ export default async function SandboxPage() {
         action={
           <div className="flex flex-wrap gap-2">
             {canEdit && <RunButton run={sandboxTick} label="Run the scheduler now" className={buttonClass.secondary} />}
-            {canEdit && <RunButton run={clearSandbox} label="Clear chats" className={buttonClass.secondary} confirm="Clear all sandbox chats?" />}
+            {canEdit && <RunButton run={clearSandbox} label="Clear chats" className={buttonClass.secondary} confirm="Clear all sandbox chats? The sandbox phones are shared by every café on this deployment, so this clears them for all of them." />}
           </div>
         }
       />
@@ -62,6 +62,7 @@ export default async function SandboxPage() {
           { key: "customer", name: business.name, as: "Customer", subtitle: "café bot · you're Selam", persona: "customer", placeholder: "Ask about the menu…", messages: of(chats[2]) },
           { key: "channel", name: business.telegramChannelTitle ?? "Café channel", as: "Channel", subtitle: "channel · the café's posts", channel: true, messages: of(chats[3]) },
         ]}
+        canEdit={canEdit}
       />
     </div>
   );

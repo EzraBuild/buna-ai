@@ -7,6 +7,8 @@ import { dayTimeLabel, shortDate } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { AGENTS } from "@/lib/runtime/plan-schema";
 
+export const metadata = { title: "Agents" };
+
 const ROLE: Record<string, string> = {
   manager: "Writes the plan, leads the team, replans",
   scout: "Holidays, weather and competitors",
@@ -54,7 +56,7 @@ export default async function Agents({ searchParams }: { searchParams: Promise<{
                         <Badge mono>
                           {b.fromAgent} → {b.toAgent}
                         </Badge>
-                        <Badge tone={b.kind === "TASK_FAILED" ? "bad" : b.kind === "RETURN" ? "warn" : "neutral"}>{b.kind.toLowerCase().replace("_", " ")}</Badge>
+                        <Badge tone={b.kind === "TASK_FAILED" ? "bad" : b.kind === "RETURN" ? "warn" : "neutral"}>{b.kind.toLowerCase().replace(/_/g, " ")}</Badge>
                         {b.fromCustomer && <Badge tone="warn">from customers</Badge>}
                         <span className="ml-auto text-[12px] text-muted-foreground">
                           {shortDate(b.createdAt)} · {b.status.toLowerCase()}
@@ -189,7 +191,7 @@ export default async function Agents({ searchParams }: { searchParams: Promise<{
                     <details className="group min-w-0" open={i === selected.steps.length - 1}>
                       <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 [&::-webkit-details-marker]:hidden">
                         <Badge tone={kindTone(s.kind)} mono>
-                          {s.kind.replace("_", " ")}
+                          {s.kind.replace(/_/g, " ")}
                         </Badge>
                         <span className="text-[13px]">{s.name}</span>
                         <span className="ml-auto font-mono text-[10px] text-dim group-open:hidden">show</span>

@@ -2,12 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
-import { Check, LogOut, Store } from "lucide-react";
+import { Check, LogOut, Plus, Store } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { authClient } from "@/lib/auth-client";
 import { switchBusiness } from "./actions";
 
-export function UserMenu({ name, email, businesses, compact = false }: { name: string; email: string; businesses: { id: string; name: string; current: boolean }[]; compact?: boolean }) {
+export function UserMenu({ name, email, businesses, compact = false }: { name: string; email: string; businesses: { id: string; name: string; current: boolean; owner: boolean }[]; compact?: boolean }) {
+  const ownsOne = businesses.some((b) => b.owner);
   const router = useRouter();
   const [pending, start] = useTransition();
   const initials = name.split(" ").map((p) => p[0]).slice(0, 2).join("").toUpperCase() || "B";
@@ -37,6 +38,11 @@ export function UserMenu({ name, email, businesses, compact = false }: { name: s
               </button>
             ))}
           </div>
+        )}
+        {!ownsOne && (
+          <a href="/welcome?new=1" className="mt-1 flex h-8 w-full items-center gap-2 px-2 text-left text-[13px] hover:bg-accent">
+            <Plus className="size-3.5" aria-hidden /> Hire Buna for your café
+          </a>
         )}
         <button
           type="button"

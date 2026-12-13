@@ -57,8 +57,8 @@ src/
   app/                      dashboard (Today, Goal & plan, Post studio, Results, Customers, Agents, Quality, Setup)
     api/telegram/webhook    every tap, message and code; secret-token checked; stored as a job keyed by update_id
     api/tick                the heartbeat; Bearer TICK_SECRET
-    api/images/[file]       post images rendered from their stored template inputs (Meta/TikTok pull these)
-    api/connect/{meta,tiktok}  OAuth connect flows (signed state)
+    api/images/[file]       post images rendered from their stored template inputs (Meta/TikTok pull these; unpublished posts only through Buna's signed links)
+    api/connect/{meta,tiktok}  OAuth connect flows (signed, single-use state)
   lib/
     runtime/                capabilities (risk tiers in code) · plan-schema (Zod) · validator · policy gate · approvals · executor · duties
     agents/                 manager/ (hiring, chat, planner, actions) · copywriter · designer · concierge · scout · analyst · brief · review
@@ -148,7 +148,7 @@ flowchart LR
     M -. push .-> CI
     CI{"CI: test · integration · evals"} -->|passes on main| CD
     subgraph CD [Deploy workflow]
-      MG[migrate database] --> B[build + bundle scan] --> V[deploy to Vercel] --> S{smoke test /api/health}
+      MG[migrate database] --> B[build + bundle scan] --> V[deploy to Vercel] --> S{smoke test the live site}
     end
     S -->|fails| R[automatic rollback]
 ```
@@ -162,7 +162,7 @@ flowchart LR
   1. migrate the database (migrations only add, so the running version keeps working);
   2. build with Vercel and scan the bundle again;
   3. deploy to production;
-  4. smoke-test `/api/health`, rolling back to the previous deployment if it doesn't answer.
+  4. smoke-test the live site: `/api/health` answers, the landing page renders, `/app` asks for sign-in and `/api/tick` refuses a call without its secret. If any of them fails, it rolls back to the previous deployment.
 - **One path to production:** Vercel's own Git deploys are off (`vercel.json`). The Vercel preset (Next.js), the region (Frankfurt) and the Node version (24) are set in the repo, not in a dashboard.
 - **Secrets:** runtime secrets live in Vercel (encrypted, write-only), the single place they're kept. The deploy job holds only `VERCEL_TOKEN` and the project ids, in the GitHub `production` environment, and only `main` can deploy to it. It pulls the rest from Vercel, migrating with the database's direct URL. Nothing secret is in the repo, and the server refuses to start in production with a missing or malformed setting.
 

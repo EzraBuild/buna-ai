@@ -107,9 +107,17 @@ export async function sandboxTick(): Promise<Result> {
   }
 }
 
+/**
+ * The sandbox is one set of pretend phones per deployment (the personas and the channel have fixed chat
+ * ids, whatever the café), so clearing it clears those chats for everyone. It's off in production.
+ */
 export async function clearSandbox(): Promise<Result> {
-  await guard();
-  await db.sandboxMessage.deleteMany({});
-  revalidatePath("/app/sandbox");
-  return { ok: true };
+  try {
+    await guard();
+    await db.sandboxMessage.deleteMany({});
+    revalidatePath("/app/sandbox");
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
 }

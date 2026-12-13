@@ -201,7 +201,7 @@ registerCapability("broadcast_offer", {
   },
   describe: async (ctx, raw) => {
     const p = broadcastInput.parse(raw);
-    const n = await db.customer.count({ where: { businessId: ctx.business.id, marketingConsent: true, botBlocked: false } });
+    const n = await db.customer.count({ where: { businessId: ctx.business.id, marketingConsent: true, botBlocked: false, holdout: false } });
     return { title: "Message every opted-in customer", summary: `${n} customers: "${p.text.slice(0, 160)}"`, expiresAt: addDays(businessNow(ctx.business), 1) };
   },
   execute: async (ctx, raw) => {
@@ -212,7 +212,8 @@ registerCapability("broadcast_offer", {
       create: { businessId: ctx.business.id, campaignId: c.id, platform: "TELEGRAM", startParam: `bc_${c.shortCode}` },
       update: {},
     });
-    const customers = await db.customer.findMany({ where: { businessId: ctx.business.id, marketingConsent: true, botBlocked: false } });
+    // The holdout group never gets offers pushed to them: they're how Buna measures lift (as for win-back).
+    const customers = await db.customer.findMany({ where: { businessId: ctx.business.id, marketingConsent: true, botBlocked: false, holdout: false } });
     let sent = 0;
     for (const cu of customers) {
       if (!canMarketTo(cu)) continue;

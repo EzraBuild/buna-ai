@@ -3,6 +3,7 @@ import { notifyOwner } from "@/lib/notify";
 import { enqueue } from "@/lib/jobs/queue";
 import { evaluateOffer, offerSpecSchema, maxRedemptionsFor } from "@/lib/attribution/offers";
 import { appUrl } from "@/lib/env";
+import { postImageUrl } from "@/lib/content/image-url";
 import { birr } from "@/lib/money";
 import type { Platform } from "@/generated/prisma/client";
 
@@ -82,7 +83,7 @@ export async function onPlatformLost(businessId: string, platform: Platform, rea
   for (const post of posts) {
     await db.post.update({ where: { id: post.id }, data: { status: "KIT", lastError: `${platform} unavailable: ${reason}` } });
     await db.postKit.create({
-      data: { businessId, postId: post.id, reason: `${platform} unavailable: ${reason}`, caption: post.caption, imageUrl: `${appUrl()}/api/images/${post.id}` },
+      data: { businessId, postId: post.id, reason: `${platform} unavailable: ${reason}`, caption: post.caption, imageUrl: postImageUrl(post.id, "png") },
     });
   }
   const goal = await db.goal.findFirst({ where: { businessId, status: "ACTIVE" } });

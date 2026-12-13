@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
 import { TelegramError, type TelegramTransport } from "@/lib/telegram/api";
+import { postImagePath } from "@/lib/content/image-url";
 
 /**
  * Telegram sandbox: a stand-in transport for local development and demos when no bot token is
@@ -37,7 +38,7 @@ export class SandboxTransport implements TelegramTransport {
           if (typeof params.photo === "string") photoUrl = params.photo;
           else if (file) {
             const m = /^([a-z0-9]{20,40})\.png$/i.exec(file.filename);
-            if (m) photoUrl = `/api/images/${m[1]}.png`;
+            if (m) photoUrl = postImagePath(m[1], "png");
             else photoData = Buffer.from(file.data).toString("base64");
           }
         }

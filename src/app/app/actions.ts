@@ -62,9 +62,9 @@ export async function booking(bookingId: string, confirm: boolean): Promise<Resu
   try {
     parseInput(z.tuple([idSchema, z.boolean()]), [bookingId, confirm]);
     const { business } = await requireOwner();
-    const msg = await decideBooking(business, bookingId, confirm);
+    const result = await decideBooking(business, bookingId, confirm);
     revalidatePath("/app/customers");
-    return { ok: true, message: msg };
+    return result.ok ? { ok: true, message: result.message } : { ok: false, error: result.message };
   } catch (e) {
     return err(e);
   }
@@ -88,11 +88,15 @@ export async function replyToCustomer(conversationId: string, text: string): Pro
 }
 
 export async function closeConversation(conversationId: string): Promise<Result> {
-  parseInput(idSchema, conversationId, "conversation");
-  const { business, tdb } = await requireOwner();
-  await tdb.conversation.updateMany({ where: { id: conversationId, businessId: business.id }, data: { status: "CLOSED" } });
-  revalidatePath("/app/customers");
-  return { ok: true };
+  try {
+    parseInput(idSchema, conversationId, "conversation");
+    const { business, tdb } = await requireOwner();
+    await tdb.conversation.updateMany({ where: { id: conversationId, businessId: business.id }, data: { status: "CLOSED" } });
+    revalidatePath("/app/customers");
+    return { ok: true };
+  } catch (e) {
+    return err(e);
+  }
 }
 
 export async function saveDailyStat(_: Result | null, formData: FormData): Promise<Result> {
@@ -115,19 +119,27 @@ export async function saveDailyStat(_: Result | null, formData: FormData): Promi
 }
 
 export async function toggleLearning(id: string, active: boolean): Promise<Result> {
-  parseInput(z.tuple([idSchema, z.boolean()]), [id, active]);
-  const { business, tdb } = await requireOwner();
-  await tdb.learning.updateMany({ where: { id, businessId: business.id }, data: { active, correctedByOwner: true } });
-  revalidatePath("/app/results");
-  return { ok: true };
+  try {
+    parseInput(z.tuple([idSchema, z.boolean()]), [id, active]);
+    const { business, tdb } = await requireOwner();
+    await tdb.learning.updateMany({ where: { id, businessId: business.id }, data: { active, correctedByOwner: true } });
+    revalidatePath("/app/results");
+    return { ok: true };
+  } catch (e) {
+    return err(e);
+  }
 }
 
 export async function dismissAlert(id: string): Promise<Result> {
-  parseInput(idSchema, id, "alert");
-  const { business, tdb } = await requireOwner();
-  await tdb.alert.updateMany({ where: { id, businessId: business.id }, data: { resolvedAt: new Date() } });
-  revalidatePath("/app");
-  return { ok: true };
+  try {
+    parseInput(idSchema, id, "alert");
+    const { business, tdb } = await requireOwner();
+    await tdb.alert.updateMany({ where: { id, businessId: business.id }, data: { resolvedAt: new Date() } });
+    revalidatePath("/app");
+    return { ok: true };
+  } catch (e) {
+    return err(e);
+  }
 }
 
 /** Demo café only: move the café's clock forward and run the tick, so a day can pass on camera. */
