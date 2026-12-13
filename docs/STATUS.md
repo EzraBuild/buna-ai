@@ -1,6 +1,6 @@
 # Status
 
-_Last updated: 12 December 2026._
+_Last updated: 13 December 2026._
 
 ## Summary
 
@@ -123,6 +123,8 @@ One row per item in the hardening brief (12 December). Each is explained in `doc
 | 8. Retention and privacy | Loyalty card in the bot (stamp on redemption or by card number, reward unlocks itself), ratings with the review link for everyone and low ratings to the owner, win-back (consent, holdout, once a month), birthday-month offers, events with RSVPs, goal review with the next goal and the owner's 1–5 rating, `/mydata`, `/delete`, `/stop`, holdout days and lift from the owner's daily numbers (`/today 45`). | `src/lib/retention`, `src/lib/agents/review.ts`, `src/lib/telegram/customer.ts` |
 | Screens | Today, Goal & plan (calendar with fasting days and holidays, checkpoints, every change and why), Post studio, Results (funnels per platform and post, sales vs discount, lift, learnings), Customers, Agents (board, policy-gate log, traces), Quality, Setup. Read-only demo access for reviewers. | `src/app/app` |
 | Redesign (12 Dec) | New design system shared with Ezra's other products (`docs/DESIGN_SYSTEM.md`): near-black with a light theme, Geist and Geist Mono with Noto Sans Ethiopic, hairlines with crosshair marks, one crema accent. Landing: split screen with an interactive isometric café (pour → posts → customer → code redeemed), five numbered sections, a loop stepper with the real UI for each step, the team with live snippets, guardrails as UI pieces. Auth: split page, every state. Hiring: conversation plus a goal contract that fills in live, edit any answer, signed on plan approval. Dashboard: full width with a slim sidebar, ⌘K search, live indicator and theme toggle; KPI cards, a redemption heatmap, a live agent feed, the plan timeline; sortable, filterable tables on Results, Customers, Agents and Quality. Checked at 1920, 1440, 1024 and 390 px (the narrower widths in same-origin iframes), both themes on the main screens, with a clean console. | `src/app`, `src/components`, `docs/screenshots/after/` |
+| Live (12–13 Dec) | Production at **https://buna.justsee.me** (CNAME at Namecheap → Vercel; buna-ai.vercel.app pages redirect there, `/api` answers on both). Neon Postgres in Frankfurt through the Vercel Marketplace. Deploys only through the Deploy workflow after CI on `main` (migrate, build, bundle scan, deploy, health smoke test, rollback). cron-job.org calls `/api/tick` every 5 minutes with the secret; the Telegram webhook registers itself on the tick. The demo café holds a month played locally through the real runtime and the Telegram sandbox, copied up with `scripts/copy-business.ts` and frozen. | `.github/workflows/deploy.yml`, `next.config.ts`, `scripts/copy-business.ts`, `scripts/demo-freeze.ts` |
+| UI (13 Dec) | Square cards with L-corner marks and a faint dot texture on number cards; details, logs, traces and forms in a right-side drawer; short page explanations behind an "i"; tables in pages of ten; Setup as step cards; the brief fits the screen with only the chat scrolling; the Telegram sandbox as four chats; 42 colour themes from tweakcn in Setup → Appearance (colours only, per browser); a goal card in the sidebar. Landing: the animated features (specialists → Manager → brief, platforms, forecast) open "What it does", the café scene pours on a loop. Replies in Telegram and the hiring chat are instant (typing indicator, follow-up jobs run in the same request). | `src/components/drawer.tsx`, `src/components/ui/ink-orbit-features.tsx`, `src/app/themes.css`, `scripts/build-themes.mjs` |
 
 **Tests:** see `docs/EVALS.md` for the latest numbers (Vitest, the eval suite, the simulator).
 
@@ -130,16 +132,16 @@ One row per item in the hardening brief (12 December). Each is explained in `doc
 
 | Item | Why | Next step |
 | --- | --- | --- |
-| Live deploy on Vercel | The Vercel project (`buna-ai`, Frankfurt) and the Deploy workflow are ready, with the generated secrets set. Still needed: the Neon database, the Telegram bot token, Google OAuth, the Gemini key, and a Vercel token in GitHub. | README "Deploy (first time)". |
-| Live-model evals | Needs `GEMINI_API_KEY`. The scripted-model evals and all tests pass. | `npm run eval -- --live`, then paste the table into `docs/EVALS.md`. |
+| Live-model evals | The key is set in production; the live run hasn't been done yet. The scripted-model evals and all tests pass. | `npm run eval -- --live`, then paste the table into `docs/EVALS.md`. |
 | Facebook, Instagram, TikTok on real accounts | Needs the Meta and TikTok apps and test accounts. Code paths are built and simulated; kits are the fallback. | Connect in Setup → Platforms; verify the TikTok URL prefix. |
 | Judge calibration (kappa ≥ 0.6) | Needs 100 posts labelled by a café owner and Ezra, as the design plans before the pilot. | Label posts, run `kappa()` (`evals/judge.ts`). |
 | The video | Recorded by Ezra. | Record it and add the link to the README. |
-| Merge and release | The pull requests are open on GitHub with CI on each; `dev` and `main` are protected. | Merge into `dev` in order, then the release PR into `main` once the production secrets are in (README "Deploy (first time)"). |
 
 ## Known limitations
 
-- The steady scenario passes in a fresh simulated café (8 of 8 scenarios pass), but played into the seeded demo café (`npm run demo:month`) it ends off track (27 of 90) with three checkpoint replans. The demo café's larger menu changes the scripted plan; the month still shows the replans and the honest "out of reach" note, but it isn't the on-track story. Worth a look before recording.
+- The live demo café's month (90 of 90, on track) was played on a local database and copied up, because playing it over the network to Frankfurt takes hours. It's labelled as simulated in the video.
+- In offline mode (no Gemini key, the scripted model) the Concierge can't parse a booking request, so it hands the conversation to the owner; with Gemini it books.
+- A post from a plan that was replaced can still be approved from an old Telegram message; it's then held back at publishing ("isn't in the plan that's running now") and the owner is told. Hiding those buttons when a plan is replaced is a follow-up.
 - Turbopack's dev server can panic on a stale cache entry (a bundler bug, logged as "task was collected by GC"). Restart `npm run dev` if the page stops loading.
 
 - One shared bot serves every café (see DESIGN.md "Implementation notes").
