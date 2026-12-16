@@ -225,25 +225,29 @@ export function ProgressChart({
           <Row swatch="var(--muted-foreground)" value={fmtNum(pacePt(h.t))} label="on pace" dashed />
         </Tooltip>
       )}
-      <table className="sr-only">
-        <caption>{label}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Day</th>
-            <th scope="col">Redeemed so far</th>
-            <th scope="col">On pace for the target</th>
-          </tr>
-        </thead>
-        <tbody>
-          {actual.map((p) => (
-            <tr key={p.t}>
-              <td>{dateLabel(p.t)}</td>
-              <td>{p.v}</td>
-              <td>{Math.round(pacePt(p.t))}</td>
+      {/* The wrapper is what hides it: a table ignores sr-only's 1px height, so on its own it keeps its
+          full height below the chart and makes the whole page scroll into empty space. */}
+      <div className="sr-only">
+        <table>
+          <caption>{label}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Day</th>
+              <th scope="col">Redeemed so far</th>
+              <th scope="col">On pace for the target</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {actual.map((p) => (
+              <tr key={p.t}>
+                <td>{dateLabel(p.t)}</td>
+                <td>{p.v}</td>
+                <td>{Math.round(pacePt(p.t))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

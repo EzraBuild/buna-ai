@@ -13,7 +13,7 @@ export async function ownerChatIds(businessId: string): Promise<string[]> {
 
 /**
  * Send a message to the owner in Telegram. If no owner has linked Telegram yet, the message
- * is kept as a business alert that the dashboard's Today screen shows, so it is never lost.
+ * is kept as a business alert that the dashboard's notifications show, so it is never lost.
  * Returns the sent message ids (empty if it could only be stored).
  */
 export async function notifyOwner(

@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
 import { requireAccess, listMemberships } from "@/lib/access";
-import { businessNow, shortDate, clockLabel, addisParts } from "@/lib/time";
+import { ago, businessNow, shortDate, clockLabel, addisParts } from "@/lib/time";
 import { Badge } from "@/components/base";
 import { Logo } from "@/components/brand";
 import { ThemeToggle } from "@/components/theme";
 import { Drawer } from "@/components/drawer";
 import { Activity as ActivityIcon } from "lucide-react";
 import { ActivityFeed } from "./activity";
+import { Notifications } from "./notifications";
 import Link from "next/link";
 import { aiMode } from "@/lib/ai/run";
 import { computeForecast } from "@/lib/analytics/metrics";
@@ -15,15 +16,6 @@ import { CommandPalette, type CommandEntity } from "./command";
 import { MobileTabs, Sidebar } from "./nav";
 import { UserMenu } from "./user-menu";
 import { db } from "@/lib/db";
-
-function ago(from: Date | null | undefined, now = Date.now()): string {
-  if (!from) return "no ticks yet";
-  const m = Math.round((now - from.getTime()) / 60_000);
-  if (m < 1) return "just now";
-  if (m < 60) return `${m}m ago`;
-  const h = Math.round(m / 60);
-  return h < 48 ? `${h}h ago` : `${Math.round(h / 24)}d ago`;
-}
 
 /** The scheduler ticks every 5 minutes; it counts as live when it ran in the last 15 (the same line as /api/health). */
 function isFresh(at: Date | null | undefined): boolean {
@@ -34,7 +26,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const { business, user, canEdit, tdb } = await requireAccess();
   const now = businessNow(business);
   const p = addisParts(now);
-  const [hiringGoal, activeGoal, memberships, approvals, waiting, customers, tick, lastJob] = await Promise.all([
+  const [hiringGoal, activeGoal, memberships, approvals, waiting, customers, tick, lastJob, alerts] = await Promise.all([
     tdb.goal.findFirst({ where: { businessId: business.id, status: { in: ["HIRING", "PLANNING"] } } }),
     tdb.goal.findFirst({ where: { businessId: business.id, status: "ACTIVE" } }),
     listMemberships(user.id),
@@ -45,6 +37,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     db.heartbeat.findUnique({ where: { name: "tick" }, select: { at: true } }),
     // Jobs are shared across cafés, so this one is scoped by hand.
     db.job.findFirst({ where: { businessId: business.id, finishedAt: { not: null } }, orderBy: { finishedAt: "desc" }, select: { finishedAt: true } }),
+    tdb.alert.findMany({ where: { businessId: business.id, resolvedAt: null }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, severity: true, message: true, createdAt: true } }),
   ]);
   // The goal at a glance in the sidebar: fresh numbers, so it always matches Today.
   const forecast = activeGoal ? await computeForecast(business, activeGoal) : null;
@@ -150,6 +143,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             >
               <ActivityFeed businessId={business.id} limit={40} />
             </Drawer>
+            <Notifications items={alerts} canEdit={canEdit} />
             <ThemeToggle />
             <span className="md:hidden">
               <UserMenu compact name={user.name} email={user.email} businesses={memberships.map((m) => ({ id: m.businessId, name: m.business.name, current: m.businessId === business.id, owner: m.role === "OWNER" }))} />
