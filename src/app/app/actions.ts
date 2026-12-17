@@ -130,12 +130,13 @@ export async function toggleLearning(id: string, active: boolean): Promise<Resul
   }
 }
 
-export async function dismissAlert(id: string): Promise<Result> {
+/** Dismisses the notifications the owner is looking at, by id: one that arrived since stays. */
+export async function dismissAlerts(ids: string[]): Promise<Result> {
   try {
-    parseInput(idSchema, id, "alert");
+    parseInput(z.array(idSchema).min(1).max(100), ids, "notification");
     const { business, tdb } = await requireOwner();
-    await tdb.alert.updateMany({ where: { id, businessId: business.id }, data: { resolvedAt: new Date() } });
-    revalidatePath("/app");
+    await tdb.alert.updateMany({ where: { id: { in: ids }, businessId: business.id, resolvedAt: null }, data: { resolvedAt: new Date() } });
+    revalidatePath("/app", "layout"); // the bell is in the header of every screen
     return { ok: true };
   } catch (e) {
     return err(e);

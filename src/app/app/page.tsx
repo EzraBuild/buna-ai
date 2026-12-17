@@ -6,7 +6,7 @@ import { StatusPill } from "@/components/charts";
 import { Columns, Progress, ProgressChart, Sparkline } from "@/components/viz";
 import { RunButton } from "@/components/client";
 import { PlatformGlyph } from "@/components/platform-glyph";
-import { decide, postDecision, dismissAlert } from "./actions";
+import { decide, postDecision } from "./actions";
 import { computeForecast } from "@/lib/analytics/metrics";
 import { addisParts, addisStartOfDay, businessNow, dayTimeLabel, shortDate, weekdayName, MS_DAY } from "@/lib/time";
 import { birr } from "@/lib/money";
@@ -52,8 +52,7 @@ export default async function Today() {
   const p = addisParts(now);
   const dayStart = addisStartOfDay(now);
   const dayEnd = new Date(dayStart.getTime() + MS_DAY);
-  const [alerts, menuCount, goal, approvals, reviewPosts, todayPosts, claimedToday, redeemedToday, handoffs, bookings, daily] = await Promise.all([
-    tdb.alert.findMany({ where: { businessId: business.id, resolvedAt: null }, orderBy: { createdAt: "desc" }, take: 6 }),
+  const [menuCount, goal, approvals, reviewPosts, todayPosts, claimedToday, redeemedToday, handoffs, bookings, daily] = await Promise.all([
     tdb.menuItem.count({ where: { businessId: business.id } }),
     tdb.goal.findFirst({ where: { businessId: business.id, status: { in: ["HIRING", "PLANNING", "ACTIVE", "REVIEW"] } }, orderBy: { createdAt: "desc" } }),
     tdb.approval.findMany({ where: { businessId: business.id, status: "PENDING" }, orderBy: { expiresAt: "asc" } }),
@@ -85,20 +84,6 @@ export default async function Today() {
       />
 
       {business.paused && <Notice tone="warn">Buna is paused: nothing is published or sent to customers. Send /resume in Telegram to continue.</Notice>}
-      {alerts.length > 0 && (
-        <div className="space-y-2">
-          {alerts.map((a) => (
-            <div key={a.id} className="flex items-start gap-2">
-              <Notice tone={a.severity === "critical" ? "bad" : a.severity === "warning" ? "warn" : "info"} className="flex-1">
-                <span className="line-clamp-1" title={a.message}>
-                  {a.message}
-                </span>
-              </Notice>
-              {canEdit && <RunButton run={dismissAlert.bind(null, a.id)} label="Dismiss" />}
-            </div>
-          ))}
-        </div>
-      )}
 
       {(menuCount === 0 || !goal) && (
         <Card>

@@ -15,6 +15,15 @@ export function businessNow(business: ClockSource, realNow: Date = new Date()): 
   return new Date(realNow.getTime() + business.clockOffsetMinutes * MS_MIN);
 }
 
+/** How long ago in real time: "just now", "4m ago", "3h ago", "2d ago". */
+export function ago(from: Date, now = Date.now()): string {
+  const m = Math.round((now - from.getTime()) / MS_MIN);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m}m ago`;
+  const h = Math.round(m / 60);
+  return h < 48 ? `${h}h ago` : `${Math.round(h / 24)}d ago`;
+}
+
 export type AddisParts = {
   year: number;
   month: number; // 1-12
